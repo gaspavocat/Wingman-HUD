@@ -1,0 +1,27 @@
+diff --git a/MapVeto.cs b/MapVeto.cs
+index f133c13..1c9cdd8 100644
+--- a/MapVeto.cs
++++ b/MapVeto.cs
+@@ -104,9 +104,20 @@ namespace MatchZy
+                 {
+                     // Only 1 map left in the pool, add it by deduction and determine knife logic.
+                     string mapName = matchConfig.MapsLeftInVetoPool[0];
++                    // TTC: no knife round on the decider. The team that did NOT make the last ban picks the side.
++                    CsTeam lastBanTeam = lastVetoTeam;
+                     PickMap(mapName, 0);
+-                    HandleAutomaticSideSelection();
+-                    FinishVeto();
++                    if (matchConfig.MatchSideType == "standard" && lastBanTeam != CsTeam.None)
++                    {
++                        Server.PrintToChatAll($"{chatPrefix} Map {matchConfig.Maplist.Count} (decider): {ChatColors.Green}{mapName}{ChatColors.Default}");
++                        lastVetoTeam = lastBanTeam;
++                        HandleVetoStep(); // Side pending: prompts the other team for .ct / .t, then finishes the veto.
++                    }
++                    else
++                    {
++                        HandleAutomaticSideSelection();
++                        FinishVeto();
++                    }
+                 }
+                 else
+                 {
