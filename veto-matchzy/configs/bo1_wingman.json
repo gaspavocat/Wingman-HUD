@@ -1,0 +1,24 @@
+{
+  "matchid": 2,
+  "team1": {
+    "name": "Equipe 1",
+    "players": {
+      "76561198000000001": "Joueur1",
+      "76561198000000002": "Joueur2"
+    }
+  },
+  "team2": {
+    "name": "Equipe 2",
+    "players": {
+      "76561198000000003": "Joueur3",
+      "76561198000000004": "Joueur4"
+    }
+  },
+  "num_maps": 1,
+  "wingman": true,
+  "players_per_team": 2,
+  "min_players_to_ready": 2,
+  "side_type": "standard",
+  "maplist": ["de_inferno", "de_nuke", "de_overpass", "de_vertigo", "de_cbble"],
+  "veto_mode": ["team1_ban", "team2_ban", "team1_ban", "team2_ban"]
+}
