@@ -1,0 +1,42 @@
+# MatchZy 0.9.3 modifié pour The Tournament Cave
+
+`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (3 petits changements) :
+
+1. **Pas de knife round sur le decider** (et la map d'un BO1) : l'équipe qui n'a **pas** fait le dernier ban
+   choisit son side (`.ct` / `.t`). Comme avant, sur une map pickée, c'est l'autre équipe qui choisit.
+   Il faut `"side_type": "standard"` dans le fichier du match (le bot le met).
+2. **Pas de compte à rebours avant le veto** avec `matchzy_ready_mode 1` : 5 s au lieu de 30 s. Les 30 s de
+   warmup (`matchzy_join_start_delay 30`) restent avant chaque map.
+3. **Deathmatch quand aucun match n'est chargé** : nouveau `matchzy_autostart_mode 3`. Au démarrage du serveur
+   et après chaque fin de match (BO1/BO3, `/server cancel`, forfait), le serveur passe en Deathmatch
+   (rechargement de la map en cours, ou `de_inferno` si elle n'est pas valide) et exécute
+   `cfg/MatchZy/deathmatch.cfg` : AK-47 + Desert Eagle + kevlar, chacun pour soi, sans fin.
+   Quand le bot charge un match, MatchZy repasse tout seul en Wingman (il recharge la map pour le mode de jeu).
+   Après un `/server cancel`, le retour au deathmatch attend 5 s : un match lancé juste après passe en priorité.
+
+## Installer
+
+Sur le serveur, garder une copie de l'ancien fichier puis remplacer :
+
+```bash
+CSGO=/mnt/cs2disk/cs2-server/game/csgo
+cp "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll" ~/MatchZy.dll.officiel
+cp MatchZy.dll "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll"
+```
+
+Puis redémarrer le serveur (ou `css_plugins reload MatchZy` dans la console).
+
+⚠️ Une mise à jour de MatchZy écrase ce fichier : il faudra réappliquer le patch sur la nouvelle version
+(`git apply ttc-matchzy-0.9.3.patch` dans les sources de MatchZy, puis `dotnet build -c Release`, .NET 10).
+
+## Commandes du veto (chat du jeu, capitaine de l'équipe dont c'est le tour)
+
+| Commande | Effet |
+|---|---|
+| `.ban nuke` | bannit une map (une partie du nom suffit) |
+| `.pick inferno` | choisit une map |
+| `.ct` / `.t` | choisit le side de départ |
+
+MatchZy prend comme capitaine le premier joueur de l'équipe ; s'il part, son coéquipier prend la main.
+
+`MatchZy.dll` vient de MatchZy (licence MIT, © 2023 Shobhit Pathak), modifié pour ce tournoi.
