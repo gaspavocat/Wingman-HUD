@@ -120,7 +120,7 @@ Depuis ce dépôt, copier sur le serveur :
 | `server/cfg/MatchZy/warmup_override.cfg` | `$CSGO/cfg/MatchZy/warmup_override.cfg` (invulnérabilité au respawn) |
 | `server/cfg/MatchZy/live_override.cfg` | `$CSGO/cfg/MatchZy/live_override.cfg` (overtime infini) |
 | `server/cfg/MatchZy/live_wingman_override.cfg` | `$CSGO/cfg/MatchZy/live_wingman_override.cfg` (pareil en Wingman) |
-| `server/cfg/MatchZy/deathmatch.cfg` | `$CSGO/cfg/MatchZy/deathmatch.cfg` (deathmatch AK + Deagle + kevlar quand il n'y a pas de match) |
+| `server/cfg/MatchZy/deathmatch.cfg` | `$CSGO/cfg/MatchZy/deathmatch.cfg` (deathmatch AK + Deagle + kevlar en zone Wingman quand il n'y a pas de match) |
 | `server/matchzy-ttc/MatchZy.dll` | `$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll` (MatchZy modifié, voir `server/matchzy-ttc/LISEZMOI.md`) |
 | `server/cfg/server.cfg.exemple` | `$CSGO/cfg/server.cfg` (s'il existe déjà : ajouter juste les lignes qui manquent) |
 | `server/cfg/MatchZy/admins.json.exemple` | `$CSGO/cfg/MatchZy/admins.json` (mettre **ton** SteamID64 à la place du 7656…000) |
@@ -140,11 +140,12 @@ ajoute `-usercon` après `-dedicated`.
 Le mode de jeu au démarrage n'a pas d'importance : MatchZy passe le serveur en Wingman tout seul pour chaque
 match du bot (`"wingman": true`).
 
-Quand aucun match n'est chargé, le serveur tourne en **deathmatch** (AK-47 + Desert Eagle + kevlar, chacun pour
-soi) : réglé par `matchzy_autostart_mode 3` dans `config_override.cfg` et par `cfg/MatchZy/deathmatch.cfg`
-(il faut le MatchZy modifié, voir `server/matchzy-ttc/LISEZMOI.md`). Pour éviter le rechargement de map au démarrage,
-lancer le serveur directement en deathmatch : `+game_type 1 +game_mode 2` dans la commande. Pour couper le
-deathmatch : `matchzy_autostart_mode 1` (attente d'un match en warmup, comme avant).
+Quand aucun match n'est chargé, le serveur tourne en **deathmatch** dans la zone Wingman de la map (AK-47 + Desert
+Eagle + kevlar au spawn, achat partout, chacun pour soi) : réglé par `matchzy_autostart_mode 3` dans
+`config_override.cfg` et par `cfg/MatchZy/deathmatch.cfg` (il faut le MatchZy modifié, voir
+`server/matchzy-ttc/LISEZMOI.md`). Lancer le serveur en Wingman (`+game_type 0 +game_mode 2` dans la commande),
+sinon la map est rechargée une fois au démarrage. Pour couper le deathmatch : `matchzy_autostart_mode 1`
+(attente d'un match en warmup, comme avant).
 
 ### 1.6 Vérifier
 

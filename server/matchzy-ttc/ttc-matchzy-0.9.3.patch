@@ -1,5 +1,5 @@
 diff --git a/ConfigConvars.cs b/ConfigConvars.cs
-index a1272b3..c2357b6 100644
+index a1272b3..d22f831 100644
 --- a/ConfigConvars.cs
 +++ b/ConfigConvars.cs
 @@ -243,7 +243,7 @@ namespace MatchZy
@@ -7,13 +7,13 @@ index a1272b3..c2357b6 100644
          }
  
 -        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode. Default: 1")]
-+        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode, 3 for deathmatch (MatchZy/deathmatch.cfg) while no match is loaded. Default: 1")]
++        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode, 3 for deathmatch in Wingman mode (MatchZy/deathmatch.cfg) while no match is loaded. Default: 1")]
          public void MatchZyAutoStartConvar(CCSPlayerController? player, CommandInfo command)
          {
              if (player != null) return;
 diff --git a/Deathmatch.cs b/Deathmatch.cs
 new file mode 100644
-index 0000000..37b340a
+index 0000000..cab0436
 --- /dev/null
 +++ b/Deathmatch.cs
 @@ -0,0 +1,56 @@
@@ -23,9 +23,10 @@ index 0000000..37b340a
 +namespace MatchZy
 +{
 +    // The Tournament Cave: matchzy_autostart_mode 3 = deathmatch while no match is loaded.
-+    // Like sleep mode (MatchZy does nothing), but the server plays deathmatch (game_type 1, game_mode 2)
-+    // with the settings of MatchZy/deathmatch.cfg. Loading a match switches back to Wingman/competitive
-+    // (MatchZy reloads the map for the game mode), and the end of a series comes back to deathmatch.
++    // Like sleep mode (MatchZy does nothing), but the server plays an endless warmup in Wingman mode
++    // (game_type 0, game_mode 2: only the Wingman part of the map) with the settings of MatchZy/deathmatch.cfg
++    // (respawn, AK-47 + Deagle + kevlar at spawn, buy anywhere). Loading a match goes on in the same game mode,
++    // and the end of a series comes back to deathmatch.
 +    public partial class MatchZy
 +    {
 +        public const string deathmatchCfgPath = "MatchZy/deathmatch.cfg";
@@ -45,20 +46,20 @@ index 0000000..37b340a
 +            unreadyPlayerMessageTimer?.Kill();
 +            unreadyPlayerMessageTimer = null;
 +
-+            if (GetGameType() != 1 || GetGameMode() != 2)
++            if (!IsWingmanMode())
 +            {
-+                // game_type / game_mode only apply on a map load: reload the current map in deathmatch.
++                // game_type / game_mode only apply on a map load: reload the current map in Wingman mode.
 +                // The next OnMapStart calls AutoStart, which comes back here with the right game mode.
 +                if (deathmatchMapChangePending) return;
 +                deathmatchMapChangePending = true;
 +                string mapName = Server.IsMapValid(Server.MapName) ? Server.MapName : deathmatchFallbackMap;
-+                Log($"[StartDeathmatchMode] Switching to deathmatch on {mapName} in {mapChangeDelay}s");
++                Log($"[StartDeathmatchMode] Switching to Wingman mode on {mapName} in {mapChangeDelay}s");
 +                AddTimer(Math.Max(0.1f, mapChangeDelay), () =>
 +                {
 +                    deathmatchMapChangePending = false;
 +                    // A match loaded in the meantime (e.g. by the bot right after an /server cancel) wins.
 +                    if (matchStarted || isMatchSetup || autoStartMode != 3) return;
-+                    ConVar.Find("game_type")!.SetValue(1);
++                    ConVar.Find("game_type")!.SetValue(0);
 +                    ConVar.Find("game_mode")!.SetValue(2);
 +                    KickBots();
 +                    Server.ExecuteCommand($"changelevel \"{mapName}\"");
@@ -69,7 +70,6 @@ index 0000000..37b340a
 +            Log($"[StartDeathmatchMode] Deathmatch while no match is loaded, executing {deathmatchCfgPath}");
 +            Server.ExecuteCommand($"execifexists {deathmatchCfgPath}");
 +            ExecOverrideCfg(deathmatchCfgPath);
-+            Server.ExecuteCommand("mp_warmup_end");
 +        }
 +    }
 +}

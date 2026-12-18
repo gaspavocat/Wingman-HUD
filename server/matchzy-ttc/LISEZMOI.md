@@ -8,11 +8,11 @@
 2. **Pas de compte à rebours avant le veto** avec `matchzy_ready_mode 1` : 5 s au lieu de 30 s. Les 30 s de
    warmup (`matchzy_join_start_delay 30`) restent avant chaque map.
 3. **Deathmatch quand aucun match n'est chargé** : nouveau `matchzy_autostart_mode 3`. Au démarrage du serveur
-   et après chaque fin de match (BO1/BO3, `/server cancel`, forfait), le serveur passe en Deathmatch
-   (rechargement de la map en cours, ou `de_inferno` si elle n'est pas valide) et exécute
-   `cfg/MatchZy/deathmatch.cfg` : AK-47 + Desert Eagle + kevlar, chacun pour soi, sans fin.
-   Quand le bot charge un match, MatchZy repasse tout seul en Wingman (il recharge la map pour le mode de jeu).
-   Après un `/server cancel`, le retour au deathmatch attend 5 s : un match lancé juste après passe en priorité.
+   et après chaque fin de match (BO1/BO3, `/server cancel`, forfait), le serveur reste (ou passe) en mode **Wingman**
+   (seulement la zone Wingman de la map ; rechargement de la map si le serveur n'était pas en Wingman, `de_inferno`
+   si elle n'est pas valide) et exécute `cfg/MatchZy/deathmatch.cfg` : warmup sans fin, chacun pour soi,
+   AK-47 + Desert Eagle + kevlar au spawn, achat partout. Quand le bot charge un match, le warmup du match
+   remet les réglages normaux. Après un `/server cancel`, un match lancé juste après passe en priorité.
 
 ## Installer
 
