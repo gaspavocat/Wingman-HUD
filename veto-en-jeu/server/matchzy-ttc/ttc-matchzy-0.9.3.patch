@@ -1,0 +1,595 @@
+diff --git a/ConfigConvars.cs b/ConfigConvars.cs
+index a1272b3..d22f831 100644
+--- a/ConfigConvars.cs
++++ b/ConfigConvars.cs
+@@ -243,7 +243,7 @@ namespace MatchZy
+             }
+         }
+ 
+-        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode. Default: 1")]
++        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode, 3 for deathmatch in Wingman mode (MatchZy/deathmatch.cfg) while no match is loaded. Default: 1")]
+         public void MatchZyAutoStartConvar(CCSPlayerController? player, CommandInfo command)
+         {
+             if (player != null) return;
+diff --git a/Deathmatch.cs b/Deathmatch.cs
+new file mode 100644
+index 0000000..cab0436
+--- /dev/null
++++ b/Deathmatch.cs
+@@ -0,0 +1,56 @@
++using CounterStrikeSharp.API;
++using CounterStrikeSharp.API.Modules.Cvars;
++
++namespace MatchZy
++{
++    // The Tournament Cave: matchzy_autostart_mode 3 = deathmatch while no match is loaded.
++    // Like sleep mode (MatchZy does nothing), but the server plays an endless warmup in Wingman mode
++    // (game_type 0, game_mode 2: only the Wingman part of the map) with the settings of MatchZy/deathmatch.cfg
++    // (respawn, AK-47 + Deagle + kevlar at spawn, buy anywhere). Loading a match goes on in the same game mode,
++    // and the end of a series comes back to deathmatch.
++    public partial class MatchZy
++    {
++        public const string deathmatchCfgPath = "MatchZy/deathmatch.cfg";
++        public const string deathmatchFallbackMap = "de_inferno";
++        private bool deathmatchMapChangePending = false;
++
++        public void StartDeathmatchMode(float mapChangeDelay = 0)
++        {
++            if (matchStarted || isMatchSetup) return;
++            isSleep = true;
++            isPractice = false;
++            isDryRun = false;
++            isWarmup = false;
++            readyAvailable = false;
++            isSideSelectionPhase = false;
++            isMatchLive = false;
++            unreadyPlayerMessageTimer?.Kill();
++            unreadyPlayerMessageTimer = null;
++
++            if (!IsWingmanMode())
++            {
++                // game_type / game_mode only apply on a map load: reload the current map in Wingman mode.
++                // The next OnMapStart calls AutoStart, which comes back here with the right game mode.
++                if (deathmatchMapChangePending) return;
++                deathmatchMapChangePending = true;
++                string mapName = Server.IsMapValid(Server.MapName) ? Server.MapName : deathmatchFallbackMap;
++                Log($"[StartDeathmatchMode] Switching to Wingman mode on {mapName} in {mapChangeDelay}s");
++                AddTimer(Math.Max(0.1f, mapChangeDelay), () =>
++                {
++                    deathmatchMapChangePending = false;
++                    // A match loaded in the meantime (e.g. by the bot right after an /server cancel) wins.
++                    if (matchStarted || isMatchSetup || autoStartMode != 3) return;
++                    ConVar.Find("game_type")!.SetValue(0);
++                    ConVar.Find("game_mode")!.SetValue(2);
++                    KickBots();
++                    Server.ExecuteCommand($"changelevel \"{mapName}\"");
++                });
++                return;
++            }
++
++            Log($"[StartDeathmatchMode] Deathmatch while no match is loaded, executing {deathmatchCfgPath}");
++            Server.ExecuteCommand($"execifexists {deathmatchCfgPath}");
++            ExecOverrideCfg(deathmatchCfgPath);
++        }
++    }
++}
+diff --git a/MapVeto.cs b/MapVeto.cs
+index f133c13..4a00694 100644
+--- a/MapVeto.cs
++++ b/MapVeto.cs
+@@ -73,6 +73,7 @@ namespace MatchZy
+                 HandleVetoStep();
+                 vetoStateTimer?.Kill();
+                 vetoStateTimer = null;
++                StartVetoMenu(); // TTC: on-screen veto menu
+                 return;
+             }
+             warningsPrinted++;
+@@ -104,9 +105,20 @@ namespace MatchZy
+                 {
+                     // Only 1 map left in the pool, add it by deduction and determine knife logic.
+                     string mapName = matchConfig.MapsLeftInVetoPool[0];
++                    // TTC: no knife round on the decider. The team that did NOT make the last ban picks the side.
++                    CsTeam lastBanTeam = lastVetoTeam;
+                     PickMap(mapName, 0);
+-                    HandleAutomaticSideSelection();
+-                    FinishVeto();
++                    if (matchConfig.MatchSideType == "standard" && lastBanTeam != CsTeam.None)
++                    {
++                        Server.PrintToChatAll($"{chatPrefix} Map {matchConfig.Maplist.Count} (decider): {ChatColors.Green}{mapName}{ChatColors.Default}");
++                        lastVetoTeam = lastBanTeam;
++                        HandleVetoStep(); // Side pending: prompts the other team for .ct / .t, then finishes the veto.
++                    }
++                    else
++                    {
++                        HandleAutomaticSideSelection();
++                        FinishVeto();
++                    }
+                 }
+                 else
+                 {
+@@ -129,22 +141,22 @@ namespace MatchZy
+                 case "team1_ban":
+                     action = $"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} must now {ChatColors.Red}BAN{ChatColors.Default} a map.";
+                     client = vetoCaptains["team1"];
+-                    stepMessage = $"Use .ban <map> to ban a map";
++                    stepMessage = $"Menu à l'écran : W / S pour changer, E pour valider (ou .ban <map>)";
+                     break;
+                 case "team2_ban":
+                     action = $"{ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default} must now {ChatColors.Red}BAN{ChatColors.Default} a map.";
+                     client = vetoCaptains["team2"];
+-                    stepMessage = $"Use .ban <map> to ban a map";
++                    stepMessage = $"Menu à l'écran : W / S pour changer, E pour valider (ou .ban <map>)";
+                     break;                                                       
+                 case "team1_pick":
+                     action = $"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} must now {ChatColors.Green}PICK{ChatColors.Default} a map to play as map {matchConfig.Maplist.Count + 1}.";
+                     client = vetoCaptains["team1"];
+-                    stepMessage = $"Use .pick <map> to pick a map.";
++                    stepMessage = $"Menu à l'écran : W / S pour changer, E pour valider (ou .pick <map>)";
+                     break;
+                 case "team2_pick":
+                     action = $"{ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default} must now {ChatColors.Green}PICK{ChatColors.Default} a map to play as map {matchConfig.Maplist.Count + 1}.";
+                     client = vetoCaptains["team2"];
+-                    stepMessage = $"Use .pick <map> to pick a map.";
++                    stepMessage = $"Menu à l'écran : W / S pour changer, E pour valider (ou .pick <map>)";
+                     break;
+             }
+             if (option == "invalid")
+@@ -529,7 +541,7 @@ namespace MatchZy
+                 return;
+             }
+ 
+-            playerData[client].PrintToChat($"{chatPrefix} Use .ct or .t to pick a side");
++            playerData[client].PrintToChat($"{chatPrefix} Menu à l'écran : W / S pour changer, E pour valider (ou .ct / .t)");
+         }
+ 
+         public bool ValidateMapBanLogic() 
+diff --git a/MatchManagement.cs b/MatchManagement.cs
+index 6cdf6f7..05fd9ff 100644
+--- a/MatchManagement.cs
++++ b/MatchManagement.cs
+@@ -744,10 +744,13 @@ namespace MatchZy
+             if (restartDelay <= 0)
+             {
+                 ResetMatch(warmupCfgRequired);
++                // TTC: back to deathmatch (the map change waits a little, so that a match loaded right after wins).
++                if (autoStartMode == 3) StartDeathmatchMode(5);
+                 return;
+             }
+             AddTimer(restartDelay, () => {
+                 ResetMatch(warmupCfgRequired);
++                if (autoStartMode == 3) StartDeathmatchMode(1);
+             });
+         }
+ 
+diff --git a/MatchZy.cs b/MatchZy.cs
+index 01318b4..a224dfe 100644
+--- a/MatchZy.cs
++++ b/MatchZy.cs
+@@ -270,6 +270,7 @@ namespace MatchZy
+                 // UpdatePlayersMap();
+             });
+             RegisterListener<Listeners.OnEntitySpawned>(OnEntitySpawnedHandler);
++            RegisterVetoMenu(); // TTC: on-screen veto menu
+             RegisterEventHandler<EventPlayerTeam>((@event, info) => {
+                 CCSPlayerController? player = @event.Userid;
+                 if (!IsPlayerValid(player)) return HookResult.Continue;
+diff --git a/ReadyTimeout.cs b/ReadyTimeout.cs
+index 200c90a..1517de9 100644
+--- a/ReadyTimeout.cs
++++ b/ReadyTimeout.cs
+@@ -71,7 +71,9 @@ namespace MatchZy
+         {
+             bool everyoneJoined = IsTeamReady((int)CsTeam.CounterTerrorist, log: false) && IsTeamReady((int)CsTeam.Terrorist, log: false)
+                 && IsTeamReady((int)CsTeam.Spectator, log: false);
+-            var (secondsLeft, step) = ReadyTimeLogic.NextJoinCountdown(joinStartSecondsLeft, everyoneJoined, joinStartDelay);
++            // TTC: before the map veto, no warmup countdown (5 s max): the 30 s warmup is for the maps themselves.
++            int delay = isPreVeto ? Math.Min(joinStartDelay, 5) : joinStartDelay;
++            var (secondsLeft, step) = ReadyTimeLogic.NextJoinCountdown(joinStartSecondsLeft, everyoneJoined, delay);
+             joinStartSecondsLeft = secondsLeft;
+             switch (step)
+             {
+diff --git a/Utility.cs b/Utility.cs
+index f2f1297..bb8c4d8 100644
+--- a/Utility.cs
++++ b/Utility.cs
+@@ -1942,6 +1942,10 @@ namespace MatchZy
+             {
+                 StartPracticeMode();
+             }
++            if (autoStartMode == 3)
++            {
++                StartDeathmatchMode();
++            }
+         }
+ 
+         public int GetGameMode()
+diff --git a/VetoMenu.cs b/VetoMenu.cs
+new file mode 100644
+index 0000000..1e82c64
+--- /dev/null
++++ b/VetoMenu.cs
+@@ -0,0 +1,134 @@
++using CounterStrikeSharp.API;
++using CounterStrikeSharp.API.Core;
++using CounterStrikeSharp.API.Modules.Timers;
++using CounterStrikeSharp.API.Modules.Utils;
++
++namespace MatchZy
++{
++    // TTC: on-screen veto menu. The text commands (.ban / .pick / .ct / .t) still work alongside it.
++    public partial class MatchZy
++    {
++        private CounterStrikeSharp.API.Modules.Timers.Timer? vetoMenuTimer = null;
++        private readonly Dictionary<int, int> vetoMenuCursor = new();
++        private string vetoMenuStep = "";
++
++        // Called once from Load().
++        public void RegisterVetoMenu()
++        {
++            RegisterListener<Listeners.OnPlayerButtonsChanged>(OnVetoMenuButtons);
++        }
++
++        // Starts showing the menu (when the veto countdown ends). Stops by itself when the veto is over or aborted.
++        public void StartVetoMenu()
++        {
++            vetoMenuTimer?.Kill();
++            vetoMenuCursor.Clear();
++            vetoMenuStep = "";
++            // The center text lasts about a second: refresh it twice a second.
++            vetoMenuTimer = AddTimer(0.5f, RefreshVetoMenu, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
++            RefreshVetoMenu();
++        }
++
++        private void StopVetoMenu()
++        {
++            vetoMenuTimer?.Kill();
++            vetoMenuTimer = null;
++            vetoMenuCursor.Clear();
++            vetoMenuStep = "";
++        }
++
++        private (VetoMenuAction action, string? team) CurrentVetoMenuStep()
++        {
++            if (!isVeto || vetoStateTimer != null) return (VetoMenuAction.None, null);
++            VetoMenuAction action = VetoMenuLogic.ActionFor(GetCurrentMapSelectionOption(), SidePickPending());
++            if (action == VetoMenuAction.None) return (action, null);
++            return (action, GetActingVetoTeam());
++        }
++
++        private List<string> VetoMenuOptions(VetoMenuAction action)
++        {
++            return action == VetoMenuAction.Side ? VetoMenuLogic.SideOptions.ToList() : matchConfig.MapsLeftInVetoPool.ToList();
++        }
++
++        public void RefreshVetoMenu()
++        {
++            if (!isVeto)
++            {
++                StopVetoMenu();
++                return;
++            }
++            var (action, team) = CurrentVetoMenuStep();
++            if (action == VetoMenuAction.None || team == null) return;
++
++            string step = VetoMenuLogic.StepKey(matchConfig.Maplist.Count, matchConfig.MapsLeftInVetoPool.Count, matchConfig.MapSides.Count);
++            if (step != vetoMenuStep)
++            {
++                vetoMenuStep = step;
++                vetoMenuCursor.Clear();
++            }
++
++            string teamName = team == "team1" ? matchzyTeam1.teamName : matchzyTeam2.teamName;
++            int mapNumber = matchConfig.Maplist.Count + 1;
++            string sideMap = matchConfig.Maplist.Count > 0 ? matchConfig.Maplist[^1] : "";
++            List<string> options = VetoMenuOptions(action);
++            int captain = vetoCaptains[team];
++
++            string waiting = VetoMenuLogic.RenderWaiting(action, teamName, mapNumber, matchConfig.MapsLeftInVetoPool, matchConfig.Maplist, sideMap);
++            foreach (var (userId, player) in playerData)
++            {
++                if (!IsPlayerValid(player) || player.IsBot || player.IsHLTV) continue;
++                if (userId == captain)
++                {
++                    int cursor = vetoMenuCursor.TryGetValue(userId, out int c) ? c : 0;
++                    player.PrintToCenterHtml(VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap), 1);
++                }
++                else
++                {
++                    player.PrintToCenterHtml(waiting, 1);
++                }
++            }
++        }
++
++        private void OnVetoMenuButtons(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
++        {
++            if (!isVeto || player == null || !player.IsValid || player.UserId == null) return;
++            var (action, team) = CurrentVetoMenuStep();
++            if (action == VetoMenuAction.None || team == null) return;
++            int userId = player.UserId.Value;
++            if (vetoCaptains[team] != userId) return;
++
++            VetoMenuKey? key = null;
++            if ((pressed & PlayerButtons.Forward) != 0) key = VetoMenuKey.Up;
++            else if ((pressed & PlayerButtons.Back) != 0) key = VetoMenuKey.Down;
++            else if ((pressed & PlayerButtons.Use) != 0) key = VetoMenuKey.Confirm;
++            if (key == null) return;
++
++            List<string> options = VetoMenuOptions(action);
++            if (options.Count == 0) return;
++            int cursor = vetoMenuCursor.TryGetValue(userId, out int c) ? c : 0;
++
++            if (key != VetoMenuKey.Confirm)
++            {
++                vetoMenuCursor[userId] = VetoMenuLogic.Move(cursor, options.Count, key.Value);
++                RefreshVetoMenu();
++                return;
++            }
++
++            string choice = options[Math.Clamp(cursor, 0, options.Count - 1)];
++            // Same paths as the chat commands, which check again that it is this captain's turn.
++            switch (action)
++            {
++                case VetoMenuAction.Ban:
++                    HandeMapBanCommand(player, choice);
++                    break;
++                case VetoMenuAction.Pick:
++                    HandeMapPickCommand(player, choice);
++                    break;
++                case VetoMenuAction.Side:
++                    HandleSideChoice(choice == "CT" ? CsTeam.CounterTerrorist : CsTeam.Terrorist, userId);
++                    break;
++            }
++            RefreshVetoMenu();
++        }
++    }
++}
+diff --git a/VetoMenuLogic.cs b/VetoMenuLogic.cs
+new file mode 100644
+index 0000000..2958901
+--- /dev/null
++++ b/VetoMenuLogic.cs
+@@ -0,0 +1,139 @@
++using System.Text;
++
++namespace MatchZy
++{
++    // TTC: on-screen veto menu (ban / pick / side) shown in the middle of the screen during the veto.
++    // The captain whose turn it is moves with W / S and confirms with E; everybody else sees where the veto stands.
++    // This file must not depend on CounterStrikeSharp so that it can be unit tested (see tests/).
++    public enum VetoMenuAction
++    {
++        None,
++        Ban,
++        Pick,
++        Side,
++    }
++
++    public enum VetoMenuKey
++    {
++        Up,
++        Down,
++        Confirm,
++    }
++
++    public static class VetoMenuLogic
++    {
++        public static readonly string[] SideOptions = { "CT", "T" };
++
++        // "team1_ban" → Ban, "team2_pick" → Pick, a pending side choice → Side.
++        public static VetoMenuAction ActionFor(string mapSelectionOption, bool sidePickPending)
++        {
++            if (sidePickPending) return VetoMenuAction.Side;
++            if (mapSelectionOption.EndsWith("_ban")) return VetoMenuAction.Ban;
++            if (mapSelectionOption.EndsWith("_pick")) return VetoMenuAction.Pick;
++            return VetoMenuAction.None;
++        }
++
++        // Moves the cursor, wrapping around. Confirm leaves it where it is.
++        public static int Move(int cursor, int optionCount, VetoMenuKey key)
++        {
++            if (optionCount <= 0) return 0;
++            cursor = Math.Clamp(cursor, 0, optionCount - 1);
++            return key switch
++            {
++                VetoMenuKey.Up => (cursor - 1 + optionCount) % optionCount,
++                VetoMenuKey.Down => (cursor + 1) % optionCount,
++                _ => cursor,
++            };
++        }
++
++        // "de_cbble" → "Cobblestone", "de_nuke" → "Nuke", "3070000000" (workshop id) → as is.
++        public static string MapLabel(string map)
++        {
++            string name = map;
++            foreach (string prefix in new[] { "de_", "cs_", "ar_", "wm_" })
++            {
++                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
++                {
++                    name = name[prefix.Length..];
++                    break;
++                }
++            }
++            if (name.Equals("cbble", StringComparison.OrdinalIgnoreCase)) return "Cobblestone";
++            if (name.Equals("dust2", StringComparison.OrdinalIgnoreCase)) return "Dust II";
++            if (name.Length == 0) return map;
++            string[] words = name.Split('_', StringSplitOptions.RemoveEmptyEntries);
++            return string.Join(" ", words.Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
++        }
++
++        // A key identifying the current veto step: when it changes, cursors go back to the first option.
++        public static string StepKey(int picked, int left, int sides) => $"{picked}/{left}/{sides}";
++
++        // Only the characters that matter in HTML (WebUtility.HtmlEncode would also turn « · » or « é » into entities).
++        private static string E(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
++
++        private static string Verb(VetoMenuAction action) => action switch
++        {
++            VetoMenuAction.Ban => "bannit une map",
++            VetoMenuAction.Pick => "choisit une map",
++            VetoMenuAction.Side => "choisit son side",
++            _ => "",
++        };
++
++        private static string Title(VetoMenuAction action, int mapNumber) => action switch
++        {
++            VetoMenuAction.Ban => "<font color='#e5484d'>VETO · BAN</font>",
++            VetoMenuAction.Pick => $"<font color='#d4f600'>VETO · PICK (MAP {mapNumber})</font>",
++            VetoMenuAction.Side => "<font color='#5d8ee0'>VETO · SIDE</font>",
++            _ => "VETO",
++        };
++
++        // Menu of the captain whose turn it is. options = maps left (ban / pick) or SideOptions (side).
++        // sideMap = the map the side is chosen for.
++        public static string RenderCaptain(VetoMenuAction action, IReadOnlyList<string> options, int cursor, string teamName, int mapNumber, string sideMap = "")
++        {
++            var sb = new StringBuilder();
++            sb.Append($"<font class='fontSize-l'>{Title(action, mapNumber)}</font><br>");
++            string ask = action switch
++            {
++                VetoMenuAction.Ban => "Bannis une map",
++                VetoMenuAction.Pick => "Choisis une map",
++                VetoMenuAction.Side => $"Ton side de départ sur {E(MapLabel(sideMap))}",
++                _ => "",
++            };
++            sb.Append($"<font color='#9aa3b8'>{E(teamName)} : {ask}</font><br>");
++            for (int i = 0; i < options.Count; i++)
++            {
++                string label = action == VetoMenuAction.Side ? options[i] : MapLabel(options[i]);
++                if (i == cursor)
++                {
++                    string color = action == VetoMenuAction.Ban ? "#e5484d" : action == VetoMenuAction.Side ? (options[i] == "CT" ? "#5d8ee0" : "#de9b35") : "#d4f600";
++                    sb.Append($"<font class='fontSize-l' color='{color}'>▶ {E(label)} ◀</font><br>");
++                }
++                else
++                {
++                    sb.Append($"<font color='#ffffff'>{E(label)}</font><br>");
++                }
++            }
++            sb.Append("<font class='fontSize-s' color='#9aa3b8'>W / S : changer · E : valider</font>");
++            return sb.ToString();
++        }
++
++        // What everybody else sees: whose turn it is, the maps left and the maps already chosen.
++        public static string RenderWaiting(VetoMenuAction action, string teamName, int mapNumber, IReadOnlyList<string> mapsLeft, IReadOnlyList<string> mapsPicked, string sideMap = "")
++        {
++            var sb = new StringBuilder();
++            sb.Append($"<font class='fontSize-l'>{Title(action, mapNumber)}</font><br>");
++            string what = action == VetoMenuAction.Side ? $"{Verb(action)} sur {E(MapLabel(sideMap))}" : Verb(action);
++            sb.Append($"<font color='#ffffff'>{E(teamName)} {what}…</font><br>");
++            if (mapsPicked.Count > 0)
++            {
++                sb.Append($"<font color='#d4f600'>Maps : {E(string.Join(" → ", mapsPicked.Select(MapLabel)))}</font><br>");
++            }
++            if (mapsLeft.Count > 0 && action != VetoMenuAction.Side)
++            {
++                sb.Append($"<font color='#9aa3b8'>Restantes : {E(string.Join(" · ", mapsLeft.Select(MapLabel)))}</font>");
++            }
++            return sb.ToString();
++        }
++    }
++}
+diff --git a/tests/MatchZy.Tests/MatchZy.Tests.csproj b/tests/MatchZy.Tests/MatchZy.Tests.csproj
+index 3ea2645..492b269 100644
+--- a/tests/MatchZy.Tests/MatchZy.Tests.csproj
++++ b/tests/MatchZy.Tests/MatchZy.Tests.csproj
+@@ -30,6 +30,7 @@
+     <Compile Include="..\..\ReadyTimeLogic.cs" Link="Plugin\ReadyTimeLogic.cs" />
+     <Compile Include="..\..\PauseLogic.cs" Link="Plugin\PauseLogic.cs" />
+     <Compile Include="..\..\LiveEventLogic.cs" Link="Plugin\LiveEventLogic.cs" />
++    <Compile Include="..\..\VetoMenuLogic.cs" Link="Plugin\VetoMenuLogic.cs" />
+   </ItemGroup>
+ 
+ </Project>
+\ No newline at end of file
+diff --git a/tests/MatchZy.Tests/VetoMenuLogicTests.cs b/tests/MatchZy.Tests/VetoMenuLogicTests.cs
+new file mode 100644
+index 0000000..9351626
+--- /dev/null
++++ b/tests/MatchZy.Tests/VetoMenuLogicTests.cs
+@@ -0,0 +1,85 @@
++using MatchZy;
++
++namespace MatchZy.Tests;
++
++public class VetoMenuLogicTests
++{
++    [Theory]
++    [InlineData("team1_ban", false, VetoMenuAction.Ban)]
++    [InlineData("team2_ban", false, VetoMenuAction.Ban)]
++    [InlineData("team1_pick", false, VetoMenuAction.Pick)]
++    [InlineData("team2_pick", false, VetoMenuAction.Pick)]
++    [InlineData("team1_ban", true, VetoMenuAction.Side)]   // a side choice comes before the next ban / pick
++    [InlineData("invalid", true, VetoMenuAction.Side)]     // side of the decider, once the ban order is used up
++    [InlineData("invalid", false, VetoMenuAction.None)]
++    public void ActionFor(string option, bool sidePending, VetoMenuAction expected) =>
++        Assert.Equal(expected, VetoMenuLogic.ActionFor(option, sidePending));
++
++    [Theory]
++    [InlineData(0, 5, VetoMenuKey.Down, 1)]
++    [InlineData(4, 5, VetoMenuKey.Down, 0)]   // wraps to the top
++    [InlineData(0, 5, VetoMenuKey.Up, 4)]     // wraps to the bottom
++    [InlineData(2, 5, VetoMenuKey.Up, 1)]
++    [InlineData(2, 5, VetoMenuKey.Confirm, 2)]
++    [InlineData(4, 3, VetoMenuKey.Confirm, 2)] // a map was removed: the cursor stays inside the list
++    [InlineData(0, 2, VetoMenuKey.Down, 1)]    // CT → T
++    [InlineData(1, 2, VetoMenuKey.Down, 0)]
++    [InlineData(3, 0, VetoMenuKey.Down, 0)]
++    public void Move(int cursor, int count, VetoMenuKey key, int expected) =>
++        Assert.Equal(expected, VetoMenuLogic.Move(cursor, count, key));
++
++    [Theory]
++    [InlineData("de_nuke", "Nuke")]
++    [InlineData("de_cbble", "Cobblestone")]
++    [InlineData("de_dust2", "Dust II")]
++    [InlineData("de_overpass", "Overpass")]
++    [InlineData("de_el_dorado", "El Dorado")]
++    [InlineData("3070000000", "3070000000")]
++    [InlineData("de_", "de_")]
++    public void MapLabel(string map, string expected) => Assert.Equal(expected, VetoMenuLogic.MapLabel(map));
++
++    [Fact]
++    public void CaptainMenuMarksTheSelectedMap()
++    {
++        string html = VetoMenuLogic.RenderCaptain(VetoMenuAction.Ban, new[] { "de_nuke", "de_inferno", "de_vertigo" }, 1, "Team Rocket", 1);
++        Assert.Contains("VETO · BAN", html);
++        Assert.Contains("▶ Inferno ◀", html);
++        Assert.DoesNotContain("▶ Nuke", html);
++        Assert.Contains("Bannis une map", html);
++        Assert.Contains("W / S", html);
++    }
++
++    [Fact]
++    public void CaptainSideMenuNamesTheMap()
++    {
++        string html = VetoMenuLogic.RenderCaptain(VetoMenuAction.Side, VetoMenuLogic.SideOptions, 0, "Les Caverneux", 2, "de_nuke");
++        Assert.Contains("sur Nuke", html);
++        Assert.Contains("▶ CT ◀", html);
++        Assert.Contains(">T<", html);
++    }
++
++    [Fact]
++    public void TeamNamesAreEscaped()
++    {
++        string html = VetoMenuLogic.RenderWaiting(VetoMenuAction.Pick, "<b>Rocket</b>", 1, new[] { "de_nuke" }, Array.Empty<string>());
++        Assert.DoesNotContain("<b>", html);
++        Assert.Contains("&lt;b&gt;Rocket", html);
++    }
++
++    [Fact]
++    public void WaitingScreenShowsPickedAndLeftMaps()
++    {
++        string html = VetoMenuLogic.RenderWaiting(VetoMenuAction.Pick, "Team Rocket", 2, new[] { "de_inferno", "de_vertigo" }, new[] { "de_nuke" });
++        Assert.Contains("Team Rocket choisit une map", html);
++        Assert.Contains("PICK (MAP 2)", html);
++        Assert.Contains("Maps : Nuke", html);
++        Assert.Contains("Restantes : Inferno · Vertigo", html);
++    }
++
++    [Fact]
++    public void StepKeyChangesWithEachStep()
++    {
++        Assert.NotEqual(VetoMenuLogic.StepKey(0, 5, 0), VetoMenuLogic.StepKey(0, 4, 0));
++        Assert.NotEqual(VetoMenuLogic.StepKey(1, 2, 0), VetoMenuLogic.StepKey(1, 2, 1));
++    }
++}

@@ -1,0 +1,48 @@
+# MatchZy 0.9.3 modifié pour The Tournament Cave
+
+`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (4 changements) :
+
+1. **Pas de knife round sur le decider** (et la map d'un BO1) : l'équipe qui n'a **pas** fait le dernier ban
+   choisit son side (`.ct` / `.t`). Comme avant, sur une map pickée, c'est l'autre équipe qui choisit.
+   Il faut `"side_type": "standard"` dans le fichier du match (le bot le met).
+2. **Pas de compte à rebours avant le veto** avec `matchzy_ready_mode 1` : 5 s au lieu de 30 s. Les 30 s de
+   warmup (`matchzy_join_start_delay 30`) restent avant chaque map.
+3. **Deathmatch quand aucun match n'est chargé** : nouveau `matchzy_autostart_mode 3`. Au démarrage du serveur
+   et après chaque fin de match (BO1/BO3, `/server cancel`, forfait), le serveur reste (ou passe) en mode **Wingman**
+   (seulement la zone Wingman de la map ; rechargement de la map si le serveur n'était pas en Wingman, `de_inferno`
+   si elle n'est pas valide) et exécute `cfg/MatchZy/deathmatch.cfg` : warmup sans fin, chacun pour soi,
+   AK-47 + Desert Eagle + kevlar au spawn, achat partout. Quand le bot charge un match, le warmup du match
+   remet les réglages normaux. Après un `/server cancel`, un match lancé juste après passe en priorité.
+4. **Menu de veto à l'écran** : pendant le veto, le capitaine dont c'est le tour voit un menu au centre de l'écran
+   (ban, pick, puis CT / T) : **W / S** pour changer de ligne, **E** pour valider. Les autres joueurs (et les casteurs)
+   voient qui doit jouer, les maps déjà choisies et celles qui restent. Les commandes `.ban` / `.pick` / `.ct` / `.t`
+   marchent toujours en secours. Aperçu : `veto-en-jeu/captures/menu-veto-en-jeu.png`.
+
+## Installer
+
+Sur le serveur, garder une copie de l'ancien fichier puis remplacer :
+
+```bash
+CSGO=/mnt/cs2disk/cs2-server/game/csgo
+cp "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll" ~/MatchZy.dll.officiel
+cp MatchZy.dll "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll"
+```
+
+Puis redémarrer le serveur (ou `css_plugins reload MatchZy` dans la console).
+
+⚠️ Une mise à jour de MatchZy écrase ce fichier : il faudra réappliquer le patch sur la nouvelle version
+(`git apply ttc-matchzy-0.9.3.patch` dans les sources de MatchZy, puis `dotnet build -c Release`, .NET 10).
+
+## Commandes du veto en secours (chat du jeu, capitaine de l'équipe dont c'est le tour)
+
+Le plus simple : le menu à l'écran (W / S puis E). Sinon :
+
+| Commande | Effet |
+|---|---|
+| `.ban nuke` | bannit une map (une partie du nom suffit) |
+| `.pick inferno` | choisit une map |
+| `.ct` / `.t` | choisit le side de départ |
+
+MatchZy prend comme capitaine le premier joueur de l'équipe ; s'il part, son coéquipier prend la main.
+
+`MatchZy.dll` vient de MatchZy (licence MIT, © 2023 Shobhit Pathak), modifié pour ce tournoi.
