@@ -206,10 +206,10 @@ index f2f1297..bb8c4d8 100644
          public int GetGameMode()
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..1e82c64
+index 0000000..851b008
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,159 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Timers;
@@ -223,11 +223,15 @@ index 0000000..1e82c64
 +        private CounterStrikeSharp.API.Modules.Timers.Timer? vetoMenuTimer = null;
 +        private readonly Dictionary<int, int> vetoMenuCursor = new();
 +        private string vetoMenuStep = "";
++        // What each player sees (by UserId), drawn again on every tick: the center text then stays on screen
++        // instead of blinking with the game's own messages (as CounterStrikeSharp's CenterHtmlMenu does).
++        private readonly Dictionary<int, string> vetoMenuHtml = new();
 +
 +        // Called once from Load().
 +        public void RegisterVetoMenu()
 +        {
 +            RegisterListener<Listeners.OnPlayerButtonsChanged>(OnVetoMenuButtons);
++            RegisterListener<Listeners.OnTick>(DrawVetoMenu);
 +        }
 +
 +        // Starts showing the menu (when the veto countdown ends). Stops by itself when the veto is over or aborted.
@@ -236,7 +240,7 @@ index 0000000..1e82c64
 +            vetoMenuTimer?.Kill();
 +            vetoMenuCursor.Clear();
 +            vetoMenuStep = "";
-+            // The center text lasts about a second: refresh it twice a second.
++            // Works out what everybody sees twice a second (and on each key press); DrawVetoMenu shows it every tick.
 +            vetoMenuTimer = AddTimer(0.5f, RefreshVetoMenu, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
 +            RefreshVetoMenu();
 +        }
@@ -247,6 +251,22 @@ index 0000000..1e82c64
 +            vetoMenuTimer = null;
 +            vetoMenuCursor.Clear();
 +            vetoMenuStep = "";
++            vetoMenuHtml.Clear();
++        }
++
++        private void DrawVetoMenu()
++        {
++            if (vetoMenuHtml.Count == 0) return;
++            if (!isVeto)
++            {
++                vetoMenuHtml.Clear();
++                return;
++            }
++            foreach (var (userId, html) in vetoMenuHtml)
++            {
++                if (!playerData.TryGetValue(userId, out var player) || !player.IsValid || player.IsBot) continue;
++                player.PrintToCenterHtml(html);
++            }
 +        }
 +
 +        private (VetoMenuAction action, string? team) CurrentVetoMenuStep()
@@ -270,7 +290,11 @@ index 0000000..1e82c64
 +                return;
 +            }
 +            var (action, team) = CurrentVetoMenuStep();
-+            if (action == VetoMenuAction.None || team == null) return;
++            if (action == VetoMenuAction.None || team == null)
++            {
++                vetoMenuHtml.Clear();
++                return;
++            }
 +
 +            string step = VetoMenuLogic.StepKey(matchConfig.Maplist.Count, matchConfig.MapsLeftInVetoPool.Count, matchConfig.MapSides.Count);
 +            if (step != vetoMenuStep)
@@ -286,17 +310,18 @@ index 0000000..1e82c64
 +            int captain = vetoCaptains[team];
 +
 +            string waiting = VetoMenuLogic.RenderWaiting(action, teamName, mapNumber, matchConfig.MapsLeftInVetoPool, matchConfig.Maplist, sideMap);
++            vetoMenuHtml.Clear();
 +            foreach (var (userId, player) in playerData)
 +            {
 +                if (!IsPlayerValid(player) || player.IsBot || player.IsHLTV) continue;
 +                if (userId == captain)
 +                {
 +                    int cursor = vetoMenuCursor.TryGetValue(userId, out int c) ? c : 0;
-+                    player.PrintToCenterHtml(VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap), 1);
++                    vetoMenuHtml[userId] = VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap);
 +                }
 +                else
 +                {
-+                    player.PrintToCenterHtml(waiting, 1);
++                    vetoMenuHtml[userId] = waiting;
 +                }
 +            }
 +        }
