@@ -16,7 +16,8 @@
 4. **Menu de veto à l'écran** : pendant le veto, le capitaine dont c'est le tour voit un menu au centre de l'écran
    (ban, pick, puis CT / T) : **W / S** pour changer de ligne, **E** pour valider. Les autres joueurs (et les casteurs)
    voient qui doit jouer, les maps déjà choisies et celles qui restent. Les commandes `.ban` / `.pick` / `.ct` / `.t`
-   marchent toujours en secours. Aperçu : `veto-en-jeu/captures/menu-veto-en-jeu.png`.
+   marchent toujours en secours. **Chrono de 30 s par étape** (affiché dans le menu, rouge sous 10 s) : sans choix du
+   capitaine, le serveur bannit / choisit la map / choisit le side au hasard et le dit dans le chat. Aperçu : `veto-en-jeu/captures/menu-veto-en-jeu.png`.
 
 ## Installer
 

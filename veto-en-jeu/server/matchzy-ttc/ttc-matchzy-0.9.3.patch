@@ -206,10 +206,10 @@ index f2f1297..bb8c4d8 100644
          public int GetGameMode()
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..851b008
+index 0000000..b721393
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,203 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Timers;
@@ -223,6 +223,9 @@ index 0000000..851b008
 +        private CounterStrikeSharp.API.Modules.Timers.Timer? vetoMenuTimer = null;
 +        private readonly Dictionary<int, int> vetoMenuCursor = new();
 +        private string vetoMenuStep = "";
++        // When the current step started: after VetoMenuLogic.StepSeconds the server chooses at random.
++        private DateTime vetoMenuStepStart = DateTime.UtcNow;
++        private readonly Random vetoMenuRandom = new();
 +        // What each player sees (by UserId), drawn again on every tick: the center text then stays on screen
 +        // instead of blinking with the game's own messages (as CounterStrikeSharp's CenterHtmlMenu does).
 +        private readonly Dictionary<int, string> vetoMenuHtml = new();
@@ -300,7 +303,15 @@ index 0000000..851b008
 +            if (step != vetoMenuStep)
 +            {
 +                vetoMenuStep = step;
++                vetoMenuStepStart = DateTime.UtcNow;
 +                vetoMenuCursor.Clear();
++            }
++
++            int secondsLeft = VetoMenuLogic.SecondsLeft((DateTime.UtcNow - vetoMenuStepStart).TotalSeconds);
++            if (secondsLeft == 0)
++            {
++                AutoVetoChoice(action, team);
++                return;
 +            }
 +
 +            string teamName = team == "team1" ? matchzyTeam1.teamName : matchzyTeam2.teamName;
@@ -309,7 +320,7 @@ index 0000000..851b008
 +            List<string> options = VetoMenuOptions(action);
 +            int captain = vetoCaptains[team];
 +
-+            string waiting = VetoMenuLogic.RenderWaiting(action, teamName, mapNumber, matchConfig.MapsLeftInVetoPool, matchConfig.Maplist, sideMap);
++            string waiting = VetoMenuLogic.RenderWaiting(action, teamName, mapNumber, matchConfig.MapsLeftInVetoPool, matchConfig.Maplist, sideMap, secondsLeft);
 +            vetoMenuHtml.Clear();
 +            foreach (var (userId, player) in playerData)
 +            {
@@ -317,13 +328,46 @@ index 0000000..851b008
 +                if (userId == captain)
 +                {
 +                    int cursor = vetoMenuCursor.TryGetValue(userId, out int c) ? c : 0;
-+                    vetoMenuHtml[userId] = VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap);
++                    vetoMenuHtml[userId] = VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap, secondsLeft);
 +                }
 +                else
 +                {
 +                    vetoMenuHtml[userId] = waiting;
 +                }
 +            }
++        }
++
++        // Time is up for the captain: ban / pick / side at random, then the veto goes on.
++        private void AutoVetoChoice(VetoMenuAction action, string team)
++        {
++            List<string> options = VetoMenuOptions(action);
++            int index = VetoMenuLogic.AutoChoice(options.Count, vetoMenuRandom.Next());
++            if (index < 0) return;
++            string choice = options[index];
++            string teamName = team == "team1" ? matchzyTeam1.teamName : matchzyTeam2.teamName;
++            Log($"[AutoVetoChoice] {teamName} did not choose in {VetoMenuLogic.StepSeconds} s: {action} {choice} at random.");
++            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{teamName}{ChatColors.Default} n'a pas choisi en {VetoMenuLogic.StepSeconds} s : choix au hasard.");
++            bool done = action switch
++            {
++                VetoMenuAction.Ban => BanMap(choice, GetTeamSideNumber(team)),
++                VetoMenuAction.Pick => PickMap(choice, GetTeamSideNumber(team)),
++                VetoMenuAction.Side => PickSideAuto(choice, team),
++                _ => false,
++            };
++            if (!done)
++            {
++                vetoMenuStepStart = DateTime.UtcNow; // try again in 30 s rather than every half second
++                return;
++            }
++            HandleVetoStep();
++            if (isVeto) RefreshVetoMenu();
++        }
++
++        private bool PickSideAuto(string choice, string team)
++        {
++            if (!SidePickPending()) return false;
++            PickSide(choice == "CT" ? CsTeam.CounterTerrorist : CsTeam.Terrorist, team);
++            return true;
 +        }
 +
 +        private void OnVetoMenuButtons(CCSPlayerController player, PlayerButtons pressed, PlayerButtons released)
@@ -371,10 +415,10 @@ index 0000000..851b008
 +}
 diff --git a/VetoMenuLogic.cs b/VetoMenuLogic.cs
 new file mode 100644
-index 0000000..2958901
+index 0000000..58b8e79
 --- /dev/null
 +++ b/VetoMenuLogic.cs
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,163 @@
 +using System.Text;
 +
 +namespace MatchZy
@@ -400,6 +444,28 @@ index 0000000..2958901
 +    public static class VetoMenuLogic
 +    {
 +        public static readonly string[] SideOptions = { "CT", "T" };
++
++        // Seconds a captain has for each step (ban, pick, side) before the server chooses at random.
++        public const int StepSeconds = 30;
++
++        // Seconds left in the current step, never below 0.
++        public static int SecondsLeft(double secondsElapsed, int stepSeconds = StepSeconds)
++        {
++            return Math.Max(0, stepSeconds - (int)Math.Floor(secondsElapsed));
++        }
++
++        // The option chosen when the time is up: a random one (roll = any non-negative number, e.g. Random.Next()).
++        public static int AutoChoice(int optionCount, int roll)
++        {
++            if (optionCount <= 0) return -1;
++            return Math.Abs(roll % optionCount);
++        }
++
++        private static string Clock(int secondsLeft)
++        {
++            string color = secondsLeft <= 10 ? "#e5484d" : "#ffffff";
++            return $" <font color='{color}'>· {secondsLeft} s</font>";
++        }
 +
 +        // "team1_ban" → Ban, "team2_pick" → Pick, a pending side choice → Side.
 +        public static VetoMenuAction ActionFor(string mapSelectionOption, bool sidePickPending)
@@ -466,10 +532,11 @@ index 0000000..2958901
 +
 +        // Menu of the captain whose turn it is. options = maps left (ban / pick) or SideOptions (side).
 +        // sideMap = the map the side is chosen for.
-+        public static string RenderCaptain(VetoMenuAction action, IReadOnlyList<string> options, int cursor, string teamName, int mapNumber, string sideMap = "")
++        // secondsLeft < 0: no clock shown.
++        public static string RenderCaptain(VetoMenuAction action, IReadOnlyList<string> options, int cursor, string teamName, int mapNumber, string sideMap = "", int secondsLeft = -1)
 +        {
 +            var sb = new StringBuilder();
-+            sb.Append($"<font class='fontSize-l'>{Title(action, mapNumber)}</font><br>");
++            sb.Append($"<font class='fontSize-l'>{Title(action, mapNumber)}{(secondsLeft >= 0 ? Clock(secondsLeft) : "")}</font><br>");
 +            string ask = action switch
 +            {
 +                VetoMenuAction.Ban => "Bannis une map",
@@ -491,15 +558,16 @@ index 0000000..2958901
 +                    sb.Append($"<font color='#ffffff'>{E(label)}</font><br>");
 +                }
 +            }
-+            sb.Append("<font class='fontSize-s' color='#9aa3b8'>W / S : changer · E : valider</font>");
++            string hint = action == VetoMenuAction.Ban ? "ban au hasard" : action == VetoMenuAction.Pick ? "map au hasard" : "side au hasard";
++            sb.Append($"<font class='fontSize-s' color='#9aa3b8'>W / S : changer · E : valider{(secondsLeft >= 0 ? $" · à 0 : {hint}" : "")}</font>");
 +            return sb.ToString();
 +        }
 +
 +        // What everybody else sees: whose turn it is, the maps left and the maps already chosen.
-+        public static string RenderWaiting(VetoMenuAction action, string teamName, int mapNumber, IReadOnlyList<string> mapsLeft, IReadOnlyList<string> mapsPicked, string sideMap = "")
++        public static string RenderWaiting(VetoMenuAction action, string teamName, int mapNumber, IReadOnlyList<string> mapsLeft, IReadOnlyList<string> mapsPicked, string sideMap = "", int secondsLeft = -1)
 +        {
 +            var sb = new StringBuilder();
-+            sb.Append($"<font class='fontSize-l'>{Title(action, mapNumber)}</font><br>");
++            sb.Append($"<font class='fontSize-l'>{Title(action, mapNumber)}{(secondsLeft >= 0 ? Clock(secondsLeft) : "")}</font><br>");
 +            string what = action == VetoMenuAction.Side ? $"{Verb(action)} sur {E(MapLabel(sideMap))}" : Verb(action);
 +            sb.Append($"<font color='#ffffff'>{E(teamName)} {what}…</font><br>");
 +            if (mapsPicked.Count > 0)
@@ -529,10 +597,10 @@ index 3ea2645..492b269 100644
 \ No newline at end of file
 diff --git a/tests/MatchZy.Tests/VetoMenuLogicTests.cs b/tests/MatchZy.Tests/VetoMenuLogicTests.cs
 new file mode 100644
-index 0000000..9351626
+index 0000000..694bb3b
 --- /dev/null
 +++ b/tests/MatchZy.Tests/VetoMenuLogicTests.cs
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,127 @@
 +using MatchZy;
 +
 +namespace MatchZy.Tests;
@@ -616,5 +684,47 @@ index 0000000..9351626
 +    {
 +        Assert.NotEqual(VetoMenuLogic.StepKey(0, 5, 0), VetoMenuLogic.StepKey(0, 4, 0));
 +        Assert.NotEqual(VetoMenuLogic.StepKey(1, 2, 0), VetoMenuLogic.StepKey(1, 2, 1));
++    }
++
++    [Theory]
++    [InlineData(0.0, 30)]
++    [InlineData(0.4, 30)]
++    [InlineData(1.0, 29)]
++    [InlineData(20.9, 10)]
++    [InlineData(29.99, 1)]
++    [InlineData(30.0, 0)]
++    [InlineData(95.0, 0)]   // never negative
++    public void SecondsLeft(double elapsed, int expected) => Assert.Equal(expected, VetoMenuLogic.SecondsLeft(elapsed));
++
++    [Theory]
++    [InlineData(5, 0, 0)]
++    [InlineData(5, 7, 2)]
++    [InlineData(2, 3, 1)]
++    [InlineData(1, 123456, 0)]
++    [InlineData(0, 4, -1)]  // nothing to choose
++    public void AutoChoice(int count, int roll, int expected) => Assert.Equal(expected, VetoMenuLogic.AutoChoice(count, roll));
++
++    [Fact]
++    public void AutoChoiceStaysInRange()
++    {
++        var rng = new Random(1);
++        for (int i = 0; i < 1000; i++)
++        {
++            int n = rng.Next(1, 8);
++            int c = VetoMenuLogic.AutoChoice(n, rng.Next());
++            Assert.InRange(c, 0, n - 1);
++        }
++    }
++
++    [Fact]
++    public void ClockIsShownAndTurnsRedAtTheEnd()
++    {
++        string calm = VetoMenuLogic.RenderCaptain(VetoMenuAction.Ban, new[] { "de_nuke", "de_inferno" }, 0, "Team Rocket", 1, "", 25);
++        Assert.Contains("· 25 s", calm);
++        Assert.Contains("à 0 : ban au hasard", calm);
++        string late = VetoMenuLogic.RenderWaiting(VetoMenuAction.Side, "Team Rocket", 2, new[] { "de_inferno" }, new[] { "de_nuke" }, "de_nuke", 8);
++        Assert.Contains("<font color='#e5484d'>· 8 s</font>", late);
++        string none = VetoMenuLogic.RenderCaptain(VetoMenuAction.Pick, new[] { "de_nuke" }, 0, "Team Rocket", 1);
++        Assert.DoesNotContain(" s</font>", none);
 +    }
 +}
