@@ -1,6 +1,6 @@
 # MatchZy 0.9.3 modifié pour The Tournament Cave
 
-`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (6 changements) :
+`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (7 changements) :
 
 1. **Pas de knife round sur le decider** (et la map d'un BO1) : l'équipe qui n'a **pas** fait le dernier ban
    choisit son side (`.ct` / `.t`). Comme avant, sur une map pickée, c'est l'autre équipe qui choisit.
@@ -25,6 +25,17 @@
 6. **Message d'aide** dans le chat au début du veto et de chaque map : `.pause` / `.unpause`, `.tac`, `.tec`
    (nouvel alias de `.tech`), `.gg` / `.ff`. Et si le jeu est encore en warmup pendant le veto (son message partage la
    place du menu et le fait clignoter), le serveur relance `mp_warmup_end` (3 fois au plus).
+7. **Test du veto en solo** : `matchzy_veto_solo 1` dans la console du serveur (ou par RCON), désactivé par défaut.
+   Une équipe vide compte comme complète dès qu'un joueur est là, et ce joueur est capitaine des deux équipes
+   (il fait les bans, les picks et les sides des deux). Remettre `matchzy_veto_solo 0` après le test.
+
+### Tester le veto tout seul
+1. Console du serveur (ou RCON) : `matchzy_veto_solo 1`.
+2. Sur Discord : `/server testmatch` en BO3 avec veto, toi seul dans l'équipe 1 (si un joueur est exigé en équipe 2,
+   mets quelqu'un qui ne se connecte pas).
+3. Connecte-toi : le veto démarre, tu fais toutes les étapes avec le menu (W / S, E). Attends 30 s sur une étape pour
+   voir le choix au hasard. `.gg` termine le match.
+4. `matchzy_veto_solo 0` à la fin.
 
 ## Installer
 

@@ -1,12 +1,26 @@
 diff --git a/ConfigConvars.cs b/ConfigConvars.cs
-index a1272b3..d22f831 100644
+index a1272b3..47172bd 100644
 --- a/ConfigConvars.cs
 +++ b/ConfigConvars.cs
-@@ -243,7 +243,7 @@ namespace MatchZy
+@@ -243,7 +243,21 @@ namespace MatchZy
              }
          }
  
 -        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode. Default: 1")]
++        // TTC: solo test of the veto. With one player on the server, the empty team counts as complete and that player is
++        // the captain of both teams (bans, picks and sides for both). Server console / RCON only. Default: 0
++        public bool vetoSolo = false;
++
++        [ConsoleCommand("matchzy_veto_solo", "TTC: 1 = solo test (an empty team counts as complete, the only player captains both teams in the veto). Default: 0")]
++        public void MatchZyVetoSoloConvar(CCSPlayerController? player, CommandInfo command)
++        {
++            if (player != null) return;
++            string args = GetSettingArgument(command);
++            if (args == "") { command.ReplyToCommand($"matchzy_veto_solo {(vetoSolo ? 1 : 0)}"); return; }
++            vetoSolo = args == "1" || args.Equals("true", StringComparison.OrdinalIgnoreCase);
++            Log($"[matchzy_veto_solo] {(vetoSolo ? "on" : "off")}");
++        }
++
 +        [ConsoleCommand("matchzy_autostart_mode", "Whether the plugin will load the match mode, the practice moder or neither by startup. 0 for neither, 1 for match mode, 2 for practice mode, 3 for deathmatch in Wingman mode (MatchZy/deathmatch.cfg) while no match is loaded. Default: 1")]
          public void MatchZyAutoStartConvar(CCSPlayerController? player, CommandInfo command)
          {
@@ -240,7 +254,7 @@ index 0000000..525310e
 +    }
 +}
 diff --git a/MapVeto.cs b/MapVeto.cs
-index f133c13..6c7ff9e 100644
+index f133c13..acc9325 100644
 --- a/MapVeto.cs
 +++ b/MapVeto.cs
 @@ -73,6 +73,8 @@ namespace MatchZy
@@ -302,7 +316,33 @@ index f133c13..6c7ff9e 100644
                      break;
              }
              if (option == "invalid")
-@@ -529,7 +542,7 @@ namespace MatchZy
+@@ -383,6 +396,15 @@ namespace MatchZy
+                 if (!playerData[key].IsValid || playerData[key].IsBot) continue;
+                 if (playerData[key].TeamNum == teamSide) return key;
+             }
++            // TTC: solo test: a team with nobody is led by the player of the other team.
++            if (vetoSolo)
++            {
++                foreach (var key in playerData.Keys)
++                {
++                    if (!playerData[key].IsValid || playerData[key].IsBot) continue;
++                    if (playerData[key].TeamNum == 2 || playerData[key].TeamNum == 3) return key;
++                }
++            }
+ 
+             return -1;
+         }
+@@ -393,7 +415,8 @@ namespace MatchZy
+             Team matchzyTeam = team == "team1" ? matchzyTeam1 : matchzyTeam2;
+             int teamSide = teamSides[matchzyTeam] == "CT" ? 3 : 2;
+             int captain = vetoCaptains[team];
+-            if (playerData.TryGetValue(captain, out var current) && current.IsValid && current.TeamNum == teamSide) return captain;
++            if (playerData.TryGetValue(captain, out var current) && current.IsValid
++                && (current.TeamNum == teamSide || (vetoSolo && GetJoinedPlayerCount(teamSide) == 0 && (current.TeamNum == 2 || current.TeamNum == 3)))) return captain;
+ 
+             int newCaptain = GetTeamCaptain(team);
+             vetoCaptains[team] = newCaptain;
+@@ -529,7 +552,7 @@ namespace MatchZy
                  return;
              }
  
@@ -377,6 +417,20 @@ index 464677c..99af926 100644
              if (!isPractice || player == null) return;
              if (fastForwardTimer != null)
              {
+diff --git a/ReadySystem.cs b/ReadySystem.cs
+index 8fc84d0..1c70bd5 100644
+--- a/ReadySystem.cs
++++ b/ReadySystem.cs
+@@ -41,6 +41,9 @@ public partial class MatchZy
+             // Join mode: joining is ready, no .ready needed.
+             if (team == (int)CsTeam.Spectator && minReady == 0) return true;
+             if (IsTeamForcedReady((CsTeam)team)) return true;
++            // TTC: solo test: an empty team counts as complete as soon as someone plays in the other one.
++            if (vetoSolo && GetJoinedPlayerCount(team) == 0
++                && GetJoinedPlayerCount((int)CsTeam.Terrorist) + GetJoinedPlayerCount((int)CsTeam.CounterTerrorist) > 0) return true;
+             return ReadyTimeLogic.IsTeamComplete(GetJoinedPlayerCount(team), minReady);
+         }
+ 
 diff --git a/ReadyTimeout.cs b/ReadyTimeout.cs
 index 200c90a..1517de9 100644
 --- a/ReadyTimeout.cs
