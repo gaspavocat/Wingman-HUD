@@ -11,6 +11,18 @@ index a1272b3..d22f831 100644
          public void MatchZyAutoStartConvar(CCSPlayerController? player, CommandInfo command)
          {
              if (player != null) return;
+diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
+index 0ae332a..4c01a38 100644
+--- a/ConsoleCommands.cs
++++ b/ConsoleCommands.cs
+@@ -205,6 +205,7 @@ namespace MatchZy
+         }
+ 
+         [ConsoleCommand("css_tech", "Pause the match")]
++        [ConsoleCommand("css_tec", "Pause the match")]
+         public void OnTechCommand(CCSPlayerController? player, CommandInfo? command)
+         {
+             PauseMatch(player, command);
 diff --git a/Deathmatch.cs b/Deathmatch.cs
 new file mode 100644
 index 0000000..cab0436
@@ -73,19 +85,174 @@ index 0000000..cab0436
 +        }
 +    }
 +}
+diff --git a/Events.cs b/Events.cs
+index ee2ea52..b3ecbf3 100644
+--- a/Events.cs
++++ b/Events.cs
+@@ -275,6 +275,11 @@ public class MatchZySeriesResultEvent : MatchZyMatchEvent
+     [JsonPropertyName("team2_series_score")]
+     public required int Team2SeriesScore { get; init; }
+ 
++    // TTC: "team1" / "team2" when that team forfeited by vote (.gg / .ff); left out otherwise.
++    [JsonPropertyName("forfeit")]
++    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
++    public string? Forfeit { get; init; }
++
+     public MatchZySeriesResultEvent() : base("series_end")
+     {
+     }
+diff --git a/Forfeit.cs b/Forfeit.cs
+new file mode 100644
+index 0000000..4496151
+--- /dev/null
++++ b/Forfeit.cs
+@@ -0,0 +1,102 @@
++using CounterStrikeSharp.API;
++using CounterStrikeSharp.API.Core;
++using CounterStrikeSharp.API.Core.Attributes.Registration;
++using CounterStrikeSharp.API.Modules.Commands;
++using CounterStrikeSharp.API.Modules.Timers;
++using CounterStrikeSharp.API.Modules.Utils;
++
++namespace MatchZy
++{
++    // TTC: a team forfeits the match when all its players on the server type .gg / .ff (or !gg / !ff).
++    public partial class MatchZy
++    {
++        private readonly Dictionary<string, HashSet<int>> forfeitVotes = new() { { "team1", new() }, { "team2", new() } };
++        private readonly Dictionary<string, CounterStrikeSharp.API.Modules.Timers.Timer?> forfeitVoteTimers = new() { { "team1", null }, { "team2", null } };
++        // "team1" / "team2" once a team has forfeited by vote: sent in series_end ("forfeit"), then cleared.
++        public string? forfeitingTeam = null;
++
++        [ConsoleCommand("css_gg", "Votes to forfeit the match (all players of the team must vote)")]
++        public void OnGGCommand(CCSPlayerController? player, CommandInfo? command)
++        {
++            HandleForfeitVote(player);
++        }
++
++        public void SendMatchHelp()
++        {
++            foreach (string line in ForfeitLogic.HelpLines)
++            {
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{line}{ChatColors.Default}");
++            }
++        }
++
++        private void ClearForfeitVotes(string? team = null)
++        {
++            foreach (string key in new[] { "team1", "team2" })
++            {
++                if (team != null && key != team) continue;
++                forfeitVotes[key].Clear();
++                forfeitVoteTimers[key]?.Kill();
++                forfeitVoteTimers[key] = null;
++            }
++        }
++
++        public void HandleForfeitVote(CCSPlayerController? player)
++        {
++            if (player == null || !player.IsValid || player.IsBot || player.UserId == null) return;
++            if (!isMatchSetup || isPractice || seriesEnded)
++            {
++                PrintToPlayerChat(player, "Pas de match en cours : pas de forfait possible.");
++                return;
++            }
++            int side = player.TeamNum;
++            if (side != (int)CsTeam.Terrorist && side != (int)CsTeam.CounterTerrorist) return;
++            Team team = side == (int)CsTeam.Terrorist ? reverseTeamSides["TERRORIST"] : reverseTeamSides["CT"];
++            if (team.coach.Contains(player)) return;
++            string key = team == matchzyTeam1 ? "team1" : "team2";
++
++            HashSet<int> votes = forfeitVotes[key];
++            // Only teammates still on the team's side count.
++            votes.RemoveWhere(id => !playerData.TryGetValue(id, out var p) || !p.IsValid || p.TeamNum != side);
++            if (!votes.Add(player.UserId.Value))
++            {
++                PrintToPlayerChat(player, "Ton vote de forfait est déjà compté : ton coéquipier doit taper .gg aussi.");
++                return;
++            }
++
++            int onTeam = GetJoinedPlayerCount(side);
++            int needed = ForfeitLogic.VotesNeeded(onTeam);
++            if (ForfeitLogic.IsReached(votes.Count, onTeam))
++            {
++                DeclareForfeit(key);
++                return;
++            }
++
++            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{player.PlayerName}{ChatColors.Default} ({team.teamName}) veut déclarer forfait ({votes.Count}/{needed}). Son coéquipier tape {ChatColors.Green}.gg{ChatColors.Default} pour confirmer ({ForfeitLogic.VoteSeconds} s).");
++            forfeitVoteTimers[key]?.Kill();
++            forfeitVoteTimers[key] = AddTimer(ForfeitLogic.VoteSeconds, () =>
++            {
++                forfeitVoteTimers[key] = null;
++                if (forfeitVotes[key].Count == 0) return;
++                forfeitVotes[key].Clear();
++                Server.PrintToChatAll($"{chatPrefix} Vote de forfait de {ChatColors.Green}{team.teamName}{ChatColors.Default} annulé (pas confirmé à temps).");
++            }, TimerFlags.STOP_ON_MAPCHANGE);
++        }
++
++        private void DeclareForfeit(string key)
++        {
++            ClearForfeitVotes();
++            Team loser = key == "team1" ? matchzyTeam1 : matchzyTeam2;
++            Team winner = key == "team1" ? matchzyTeam2 : matchzyTeam1;
++            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{loser.teamName}{ChatColors.Default} déclare forfait : {ChatColors.Green}{winner.teamName}{ChatColors.Default} gagne le match.");
++            Log($"[DeclareForfeit] {loser.teamName} forfeits the series by vote (.gg).");
++
++            // A forfeit during the veto: stop it, and lift the veto pause so the server is not left frozen.
++            vetoStateTimer?.Kill();
++            vetoStateTimer = null;
++            if (isPaused) UnpauseMatch();
++
++            forfeitingTeam = key;
++            ForceEndSeries(winner);
++        }
++    }
++}
+diff --git a/ForfeitLogic.cs b/ForfeitLogic.cs
+new file mode 100644
+index 0000000..525310e
+--- /dev/null
++++ b/ForfeitLogic.cs
+@@ -0,0 +1,24 @@
++namespace MatchZy
++{
++    // TTC: forfeit by vote (.gg / .ff) and the help message shown at the start of the match.
++    // This file must not depend on CounterStrikeSharp so that it can be unit tested (see tests/).
++    public static class ForfeitLogic
++    {
++        // Seconds the teammate has to confirm a forfeit vote.
++        public const int VoteSeconds = 60;
++
++        // Every player of the team on the server has to vote; a player alone in his team decides alone.
++        public static int VotesNeeded(int teamPlayersOnServer) => Math.Max(1, teamPlayersOnServer);
++
++        public static bool IsReached(int votes, int teamPlayersOnServer) => votes >= VotesNeeded(teamPlayersOnServer);
++
++        // Chat lines explaining the players' commands (sent at the start of the veto / of each map).
++        public static readonly string[] HelpLines =
++        {
++            "Commandes du match :",
++            ".pause : met le match en pause · .unpause : reprendre (les 2 équipes le tapent)",
++            ".tac : timeout tactique · .tec : pause technique",
++            ".gg ou .ff : déclarer forfait (les 2 joueurs de l'équipe doivent le taper, 1 seul s'il est seul)",
++        };
++    }
++}
 diff --git a/MapVeto.cs b/MapVeto.cs
-index f133c13..4a00694 100644
+index f133c13..6c7ff9e 100644
 --- a/MapVeto.cs
 +++ b/MapVeto.cs
-@@ -73,6 +73,7 @@ namespace MatchZy
+@@ -73,6 +73,8 @@ namespace MatchZy
                  HandleVetoStep();
                  vetoStateTimer?.Kill();
                  vetoStateTimer = null;
 +                StartVetoMenu(); // TTC: on-screen veto menu
++                SendMatchHelp(); // TTC: players' commands
                  return;
              }
              warningsPrinted++;
-@@ -104,9 +105,20 @@ namespace MatchZy
+@@ -104,9 +106,20 @@ namespace MatchZy
                  {
                      // Only 1 map left in the pool, add it by deduction and determine knife logic.
                      string mapName = matchConfig.MapsLeftInVetoPool[0];
@@ -108,7 +275,7 @@ index f133c13..4a00694 100644
                  }
                  else
                  {
-@@ -129,22 +141,22 @@ namespace MatchZy
+@@ -129,22 +142,22 @@ namespace MatchZy
                  case "team1_ban":
                      action = $"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} must now {ChatColors.Red}BAN{ChatColors.Default} a map.";
                      client = vetoCaptains["team1"];
@@ -135,7 +302,7 @@ index f133c13..4a00694 100644
                      break;
              }
              if (option == "invalid")
-@@ -529,7 +541,7 @@ namespace MatchZy
+@@ -529,7 +542,7 @@ namespace MatchZy
                  return;
              }
  
@@ -145,10 +312,20 @@ index f133c13..4a00694 100644
  
          public bool ValidateMapBanLogic() 
 diff --git a/MatchManagement.cs b/MatchManagement.cs
-index 6cdf6f7..05fd9ff 100644
+index 6cdf6f7..7bb20a9 100644
 --- a/MatchManagement.cs
 +++ b/MatchManagement.cs
-@@ -744,10 +744,13 @@ namespace MatchZy
+@@ -728,7 +728,9 @@ namespace MatchZy
+                 Team1SeriesScore = team1Score,
+                 Team2SeriesScore = team2Score,
+                 TimeUntilRestore = 10,
++                Forfeit = forfeitingTeam,
+             };
++            forfeitingTeam = null;
+             // Captured now: the match (and its remote log settings) may be reset before the event is sent.
+             RemoteLogTarget target = CurrentRemoteLogTarget();
+ 
+@@ -744,10 +746,13 @@ namespace MatchZy
              if (restartDelay <= 0)
              {
                  ResetMatch(warmupCfgRequired);
@@ -163,10 +340,19 @@ index 6cdf6f7..05fd9ff 100644
          }
  
 diff --git a/MatchZy.cs b/MatchZy.cs
-index 01318b4..a224dfe 100644
+index 01318b4..b36ec3a 100644
 --- a/MatchZy.cs
 +++ b/MatchZy.cs
-@@ -270,6 +270,7 @@ namespace MatchZy
+@@ -168,6 +168,8 @@ namespace MatchZy
+                 { ".switch", OnTeamSwitch },
+                 { ".swap", OnTeamSwitch },
+                 { ".tech", OnTechCommand },
++                { ".tec", OnTechCommand }, // TTC
++                { ".gg", OnGGCommand }, // TTC: forfeit vote
+                 { ".p", OnPauseCommand },
+                 { ".pause", OnPauseCommand },
+                 { ".unpause", OnUnpauseCommand },
+@@ -270,6 +272,7 @@ namespace MatchZy
                  // UpdatePlayersMap();
              });
              RegisterListener<Listeners.OnEntitySpawned>(OnEntitySpawnedHandler);
@@ -174,6 +360,23 @@ index 01318b4..a224dfe 100644
              RegisterEventHandler<EventPlayerTeam>((@event, info) => {
                  CCSPlayerController? player = @event.Userid;
                  if (!IsPlayerValid(player)) return HookResult.Continue;
+diff --git a/PracticeMode.cs b/PracticeMode.cs
+index 464677c..99af926 100644
+--- a/PracticeMode.cs
++++ b/PracticeMode.cs
+@@ -1322,6 +1322,12 @@ namespace MatchZy
+         [ConsoleCommand("css_ff", "Fast forwards the timescale to 20 seconds")]
+         public void OnFFCommand(CCSPlayerController? player, CommandInfo? command)
+         {
++            // TTC: outside practice, .ff / !ff is a forfeit vote (like .gg).
++            if (!isPractice && player != null && isMatchSetup)
++            {
++                HandleForfeitVote(player);
++                return;
++            }
+             if (!isPractice || player == null) return;
+             if (fastForwardTimer != null)
+             {
 diff --git a/ReadyTimeout.cs b/ReadyTimeout.cs
 index 200c90a..1517de9 100644
 --- a/ReadyTimeout.cs
@@ -190,10 +393,19 @@ index 200c90a..1517de9 100644
              switch (step)
              {
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..bb8c4d8 100644
+index f2f1297..8a5e056 100644
 --- a/Utility.cs
 +++ b/Utility.cs
-@@ -1942,6 +1942,10 @@ namespace MatchZy
+@@ -387,6 +387,8 @@ namespace MatchZy
+         {
+             SetupLiveFlagsAndCfg();
+             StartDemoRecordingAfterRestart(liveRestartDelay);
++            // TTC: players' commands, once the live restarts are over.
++            AddTimer(liveRestartDelay + 6, SendMatchHelp, TimerFlags.STOP_ON_MAPCHANGE);
+ 
+             // Storing 0-0 score backup file as lastBackupFileName, so that .stop functions properly in first round.
+             lastBackupFileName = $"matchzy_{liveMatchId}_{matchConfig.CurrentMapNumber}_round00.txt";
+@@ -1942,6 +1944,10 @@ namespace MatchZy
              {
                  StartPracticeMode();
              }
@@ -206,10 +418,10 @@ index f2f1297..bb8c4d8 100644
          public int GetGameMode()
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..b721393
+index 0000000..8327470
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,221 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Timers;
@@ -226,6 +438,10 @@ index 0000000..b721393
 +        // When the current step started: after VetoMenuLogic.StepSeconds the server chooses at random.
 +        private DateTime vetoMenuStepStart = DateTime.UtcNow;
 +        private readonly Random vetoMenuRandom = new();
++        // The menu shares its spot on screen with the game's warmup message: if the game is still in warmup during the
++        // veto (the two blink in turn), end the warmup again, a few times at most.
++        private DateTime vetoWarmupFixAt = DateTime.MinValue;
++        private int vetoWarmupFixes = 0;
 +        // What each player sees (by UserId), drawn again on every tick: the center text then stays on screen
 +        // instead of blinking with the game's own messages (as CounterStrikeSharp's CenterHtmlMenu does).
 +        private readonly Dictionary<int, string> vetoMenuHtml = new();
@@ -243,6 +459,8 @@ index 0000000..b721393
 +            vetoMenuTimer?.Kill();
 +            vetoMenuCursor.Clear();
 +            vetoMenuStep = "";
++            vetoWarmupFixes = 0;
++            vetoWarmupFixAt = DateTime.MinValue;
 +            // Works out what everybody sees twice a second (and on each key press); DrawVetoMenu shows it every tick.
 +            vetoMenuTimer = AddTimer(0.5f, RefreshVetoMenu, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
 +            RefreshVetoMenu();
@@ -292,6 +510,7 @@ index 0000000..b721393
 +                StopVetoMenu();
 +                return;
 +            }
++            EnsureWarmupEndedForVeto();
 +            var (action, team) = CurrentVetoMenuStep();
 +            if (action == VetoMenuAction.None || team == null)
 +            {
@@ -335,6 +554,17 @@ index 0000000..b721393
 +                    vetoMenuHtml[userId] = waiting;
 +                }
 +            }
++        }
++
++        private void EnsureWarmupEndedForVeto()
++        {
++            bool inWarmup;
++            try { inWarmup = GetGameRules().WarmupPeriod; } catch { return; }
++            if (!inWarmup || vetoWarmupFixes >= 3 || (DateTime.UtcNow - vetoWarmupFixAt).TotalSeconds < 3) return;
++            vetoWarmupFixes++;
++            vetoWarmupFixAt = DateTime.UtcNow;
++            Log($"[EnsureWarmupEndedForVeto] Still in warmup during the veto, ending it (try {vetoWarmupFixes}).");
++            Server.ExecuteCommand("mp_warmup_end");
 +        }
 +
 +        // Time is up for the captain: ban / pick / side at random, then the veto goes on.
@@ -582,15 +812,48 @@ index 0000000..58b8e79
 +        }
 +    }
 +}
+diff --git a/tests/MatchZy.Tests/ForfeitLogicTests.cs b/tests/MatchZy.Tests/ForfeitLogicTests.cs
+new file mode 100644
+index 0000000..9bbe76c
+--- /dev/null
++++ b/tests/MatchZy.Tests/ForfeitLogicTests.cs
+@@ -0,0 +1,26 @@
++using MatchZy;
++
++namespace MatchZy.Tests;
++
++public class ForfeitLogicTests
++{
++    [Theory]
++    [InlineData(2, 2)]
++    [InlineData(1, 1)]   // alone in the team: one vote is enough
++    [InlineData(0, 1)]   // never 0
++    public void VotesNeeded(int players, int expected) => Assert.Equal(expected, ForfeitLogic.VotesNeeded(players));
++
++    [Theory]
++    [InlineData(1, 2, false)]
++    [InlineData(2, 2, true)]
++    [InlineData(1, 1, true)]
++    [InlineData(2, 1, true)]  // the teammate left after voting
++    public void IsReached(int votes, int players, bool expected) => Assert.Equal(expected, ForfeitLogic.IsReached(votes, players));
++
++    [Fact]
++    public void HelpNamesEveryCommand()
++    {
++        string all = string.Join("\n", ForfeitLogic.HelpLines);
++        foreach (string c in new[] { ".pause", ".unpause", ".tac", ".tec", ".gg", ".ff" }) Assert.Contains(c, all);
++    }
++}
 diff --git a/tests/MatchZy.Tests/MatchZy.Tests.csproj b/tests/MatchZy.Tests/MatchZy.Tests.csproj
-index 3ea2645..492b269 100644
+index 3ea2645..1f437af 100644
 --- a/tests/MatchZy.Tests/MatchZy.Tests.csproj
 +++ b/tests/MatchZy.Tests/MatchZy.Tests.csproj
-@@ -30,6 +30,7 @@
+@@ -30,6 +30,8 @@
      <Compile Include="..\..\ReadyTimeLogic.cs" Link="Plugin\ReadyTimeLogic.cs" />
      <Compile Include="..\..\PauseLogic.cs" Link="Plugin\PauseLogic.cs" />
      <Compile Include="..\..\LiveEventLogic.cs" Link="Plugin\LiveEventLogic.cs" />
 +    <Compile Include="..\..\VetoMenuLogic.cs" Link="Plugin\VetoMenuLogic.cs" />
++    <Compile Include="..\..\ForfeitLogic.cs" Link="Plugin\ForfeitLogic.cs" />
    </ItemGroup>
  
  </Project>

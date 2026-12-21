@@ -1,6 +1,6 @@
 # MatchZy 0.9.3 modifié pour The Tournament Cave
 
-`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (4 changements) :
+`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (6 changements) :
 
 1. **Pas de knife round sur le decider** (et la map d'un BO1) : l'équipe qui n'a **pas** fait le dernier ban
    choisit son side (`.ct` / `.t`). Comme avant, sur une map pickée, c'est l'autre équipe qui choisit.
@@ -18,6 +18,13 @@
    voient qui doit jouer, les maps déjà choisies et celles qui restent. Les commandes `.ban` / `.pick` / `.ct` / `.t`
    marchent toujours en secours. **Chrono de 30 s par étape** (affiché dans le menu, rouge sous 10 s) : sans choix du
    capitaine, le serveur bannit / choisit la map / choisit le side au hasard et le dit dans le chat. Aperçu : `veto-en-jeu/captures/menu-veto-en-jeu.png`.
+5. **Forfait par vote** : `.gg` ou `.ff` (aussi `!gg` / `!ff`) pendant un match chargé (veto, warmup, maps). Les 2 joueurs de
+   l'équipe doivent le taper dans les 60 s (un seul suffit s'il est seul dans son équipe). L'autre équipe gagne la série,
+   et `series_end` contient `"forfeit": "team1"` ou `"team2"` pour que le bot l'affiche comme un forfait. En entraînement,
+   `.ff` garde son rôle d'origine (accélérer le temps).
+6. **Message d'aide** dans le chat au début du veto et de chaque map : `.pause` / `.unpause`, `.tac`, `.tec`
+   (nouvel alias de `.tech`), `.gg` / `.ff`. Et si le jeu est encore en warmup pendant le veto (son message partage la
+   place du menu et le fait clignoter), le serveur relance `mp_warmup_end` (3 fois au plus).
 
 ## Installer
 
