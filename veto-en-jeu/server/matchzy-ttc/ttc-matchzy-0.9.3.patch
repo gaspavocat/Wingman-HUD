@@ -26,7 +26,7 @@ index a1272b3..47172bd 100644
          {
              if (player != null) return;
 diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
-index 0ae332a..012e172 100644
+index 0ae332a..0d58fc0 100644
 --- a/ConsoleCommands.cs
 +++ b/ConsoleCommands.cs
 @@ -205,6 +205,7 @@ namespace MatchZy
@@ -37,22 +37,21 @@ index 0ae332a..012e172 100644
          public void OnTechCommand(CCSPlayerController? player, CommandInfo? command)
          {
              PauseMatch(player, command);
-@@ -527,6 +528,36 @@ namespace MatchZy
+@@ -527,10 +528,43 @@ namespace MatchZy
              }
          }
  
+-        [ConsoleCommand("css_restart", "Restarts the match")]
+-        [ConsoleCommand("css_rr", "Restarts the match")]
 +        // TTC: .cancel = cancels the match loaded by the bot (no winner; the bot marks it cancelled on Discord).
 +        [ConsoleCommand("css_cancel", "TTC: cancels the current match (no winner)")]
-+        [ConsoleCommand("css_annuler", "TTC: cancels the current match (no winner)")]
 +        public void OnCancelMatchCommand(CCSPlayerController? player, CommandInfo? command)
 +        {
 +            HandleEndMatchCommand(player, "");
 +        }
 +
-+        // TTC: .relancer / .restartmatch = restarts the match from the start (veto included): the match is cancelled with
++        // TTC: .restart on a match of the bot = restarts it from the start (veto included): the match is cancelled with
 +        // "restart": true in series_end, and the bot loads it again on the server, as /server launch would.
-+        [ConsoleCommand("css_relancer", "TTC: restarts the current match from the start (the bot loads it again)")]
-+        [ConsoleCommand("css_restartmatch", "TTC: restarts the current match from the start (the bot loads it again)")]
 +        public void OnRestartFromBotCommand(CCSPlayerController? player, CommandInfo? command)
 +        {
 +            if (!IsPlayerAdmin(player, "css_endmatch", "@css/config"))
@@ -71,10 +70,29 @@ index 0ae332a..012e172 100644
 +            ForceEndSeries(null);
 +        }
 +
-         [ConsoleCommand("css_restart", "Restarts the match")]
-         [ConsoleCommand("css_rr", "Restarts the match")]
++        [ConsoleCommand("css_restart", "Restarts the match (a match loaded by the bot is loaded again by the bot)")]
          public void OnRestartMatchCommand(CCSPlayerController? player, CommandInfo? command)
-@@ -610,6 +641,13 @@ namespace MatchZy
+         {
++            // TTC: a match loaded by the bot is restarted through the bot, which loads it again (MatchZy's own restart
++            // unloaded it without telling the bot).
++            if (!isPractice && isMatchSetup && !seriesEnded)
++            {
++                OnRestartFromBotCommand(player, command);
++                return;
++            }
+             if (IsPlayerAdmin(player, "css_restart", "@css/config"))
+             {
+                 if (!isPractice)
+@@ -590,8 +624,6 @@ namespace MatchZy
+             }
+         }
+ 
+-        [ConsoleCommand("css_start", "Force starts the match")]
+-        [ConsoleCommand("css_force", "Force starts the match")]
+         [ConsoleCommand("css_forcestart", "Force starts the match")]
+         public void OnStartCommand(CCSPlayerController? player, CommandInfo? command)
+         {
+@@ -610,6 +642,13 @@ namespace MatchZy
                  }
                  else
                  {
@@ -441,10 +459,26 @@ index f133c13..8826f78 100644
  
          public bool ValidateMapBanLogic() 
 diff --git a/MatchManagement.cs b/MatchManagement.cs
-index 6cdf6f7..ca5bd99 100644
+index 6cdf6f7..f762551 100644
 --- a/MatchManagement.cs
 +++ b/MatchManagement.cs
-@@ -728,7 +728,11 @@ namespace MatchZy
+@@ -35,12 +35,13 @@ namespace MatchZy
+ 
+         [ConsoleCommand("css_team1", "Sets team name for team1")]
+         public void OnTeam1Command(CCSPlayerController? player, CommandInfo command) {
+-            HandleTeamNameChangeCommand(player, command.ArgString, 1);
++            // TTC: team names come from the bot (Discord and HUD); renaming in game would only change the game.
++            ReplyToUserCommand(player, "Les noms des équipes viennent du bot (Discord et HUD) : .team1 / .team2 sont désactivés.");
+         }
+ 
+         [ConsoleCommand("css_team2", "Sets team name for team2")]
+         public void OnTeam2Command(CCSPlayerController? player, CommandInfo command) {
+-            HandleTeamNameChangeCommand(player, command.ArgString, 2);
++            ReplyToUserCommand(player, "Les noms des équipes viennent du bot (Discord et HUD) : .team1 / .team2 sont désactivés.");
+         }
+ 
+         [ConsoleCommand("matchzy_loadmatch", "Loads a match from the given JSON file path (relative to the csgo/ directory)")]
+@@ -728,7 +729,11 @@ namespace MatchZy
                  Team1SeriesScore = team1Score,
                  Team2SeriesScore = team2Score,
                  TimeUntilRestore = 10,
@@ -456,7 +490,7 @@ index 6cdf6f7..ca5bd99 100644
              // Captured now: the match (and its remote log settings) may be reset before the event is sent.
              RemoteLogTarget target = CurrentRemoteLogTarget();
  
-@@ -744,10 +748,13 @@ namespace MatchZy
+@@ -744,10 +749,13 @@ namespace MatchZy
              if (restartDelay <= 0)
              {
                  ResetMatch(warmupCfgRequired);
@@ -471,22 +505,34 @@ index 6cdf6f7..ca5bd99 100644
          }
  
 diff --git a/MatchZy.cs b/MatchZy.cs
-index 01318b4..4f2d305 100644
+index 01318b4..41df255 100644
 --- a/MatchZy.cs
 +++ b/MatchZy.cs
-@@ -168,6 +168,11 @@ namespace MatchZy
+@@ -168,6 +168,8 @@ namespace MatchZy
                  { ".switch", OnTeamSwitch },
                  { ".swap", OnTeamSwitch },
                  { ".tech", OnTechCommand },
 +                { ".tec", OnTechCommand }, // TTC
 +                { ".cancel", OnCancelMatchCommand }, // TTC
-+                { ".annuler", OnCancelMatchCommand }, // TTC
-+                { ".relancer", OnRestartFromBotCommand }, // TTC
-+                { ".restartmatch", OnRestartFromBotCommand }, // TTC
                  { ".p", OnPauseCommand },
                  { ".pause", OnPauseCommand },
                  { ".unpause", OnUnpauseCommand },
-@@ -270,6 +275,7 @@ namespace MatchZy
+@@ -180,13 +182,10 @@ namespace MatchZy
+                 { ".roundknife", OnKnifeCommand },
+                 { ".rk", OnKnifeCommand },
+                 { ".playout", OnPlayoutCommand },
+-                { ".start", OnStartCommand },
+-                { ".force", OnStartCommand },
+                 { ".forcestart", OnStartCommand },
+                 { ".skipveto", OnSkipVetoCommand },
+                 { ".sv", OnSkipVetoCommand },
+-                { ".restart", OnRestartMatchCommand },
+-                { ".rr", OnRestartMatchCommand },
++                { ".restart", OnRestartMatchCommand }, // TTC: a match of the bot is reloaded by the bot (see OnRestartMatchCommand)
+                 { ".endmatch", OnEndMatchCommand },
+                 { ".forceend", OnEndMatchCommand },
+                 { ".reloadmap", OnMapReloadCommand },
+@@ -270,6 +269,7 @@ namespace MatchZy
                  // UpdatePlayersMap();
              });
              RegisterListener<Listeners.OnEntitySpawned>(OnEntitySpawnedHandler);
@@ -494,6 +540,22 @@ index 01318b4..4f2d305 100644
              RegisterEventHandler<EventPlayerTeam>((@event, info) => {
                  CCSPlayerController? player = @event.Userid;
                  if (!IsPlayerValid(player)) return HookResult.Continue;
+@@ -539,13 +539,9 @@ namespace MatchZy
+                 {
+                     HandleSpawnCommand(player, messageCommandArg, (byte)CsTeam.Terrorist, "tspawn");
+                 }
+-                if (commandName == ".team1")
++                if (commandName == ".team1" || commandName == ".team2")
+                 {
+-                    HandleTeamNameChangeCommand(player, messageCommandArg, 1);
+-                }
+-                if (commandName == ".team2")
+-                {
+-                    HandleTeamNameChangeCommand(player, messageCommandArg, 2);
++                    ReplyToUserCommand(player, "Les noms des équipes viennent du bot (Discord et HUD) : .team1 / .team2 sont désactivés.");
+                 }
+                 if (commandName == ".rcon")
+                 {
 diff --git a/PracticeMode.cs b/PracticeMode.cs
 index 464677c..99af926 100644
 --- a/PracticeMode.cs

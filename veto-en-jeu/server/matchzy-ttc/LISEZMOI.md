@@ -12,7 +12,7 @@ il fait tourner les matchs envoyés par le bot (veto, warmup, maps, résultat) e
 | Départ | Avec `matchzy_ready_mode 1`, pas de `.ready` : le match part quand tout le monde est là, 5 s avant le veto, `matchzy_join_start_delay` (30 s) de warmup avant chaque map. |
 | Forfait | `.ff` (ou `!ff`) : toute l'équipe présente vote dans les 60 s (un seul joueur s'il est seul). L'autre équipe gagne la série ; le bot l'enregistre comme forfait. |
 | Aide | Message dans le chat au début du veto et de chaque map avec les commandes des joueurs. |
-| Admin | `.cancel` (annule, le bot le marque annulé) et `.relancer` (le bot recharge le match depuis le début). `.forcestart` refusé sans match chargé (MatchZy lançait sinon un match improvisé sur la map actuelle, sans veto). |
+| Admin | `.cancel` (annule, le bot le marque annulé) et `.restart` (le bot recharge le match depuis le début). `.forcestart` refusé sans match chargé (MatchZy lançait sinon un match improvisé sur la map actuelle, sans veto). Doublons retirés (`.annuler`, `.relancer`, `.restartmatch`, `.rr`, `.start`, `.force`) ; `.team1` / `.team2` désactivés (les noms viennent du bot). |
 | Entre les matchs | `matchzy_autostart_mode 3` : deathmatch en zone Wingman (AK-47 + Deagle + kevlar, `cfg/MatchZy/deathmatch.cfg`) au démarrage et après chaque match. |
 | Test | `matchzy_veto_solo 1` : tester le veto tout seul (voir plus bas). |
 
@@ -40,10 +40,10 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 
 | Commande | Effet |
 |---|---|
-| `.cancel` (`.annuler`) | **annule le match** sans vainqueur ; le bot le marque annulé sur Discord |
-| `.relancer` (`.restartmatch`) | **relance le match depuis le début**, veto compris : le bot le recharge tout seul |
-| `.endmatch team1` / `.endmatch team2` (`.forceend`) | termine le match en donnant la victoire à une équipe (forfait) ; sans équipe = annulation |
-| `.forcestart` (`.start`, `.force`) | démarre le match chargé par le bot sans attendre tous les joueurs (veto compris). Sans match chargé, refusé : on lance depuis Discord |
+| `.cancel` | **annule le match** sans vainqueur ; le bot le marque annulé sur Discord (comme `/server cancel`) |
+| `.restart` | **relance le match depuis le début**, veto compris : le bot le recharge tout seul |
+| `.endmatch team1` / `.endmatch team2` | termine le match en donnant la victoire à une équipe (pour annuler : `.cancel`) |
+| `.forcestart` | démarre le match chargé par le bot sans attendre tous les joueurs (veto compris). Sans match chargé, refusé : on lance depuis Discord |
 | `.forceready` | déclare son équipe prête |
 | `.skipveto` (`.sv`) | saute le veto (maps dans l'ordre du match) |
 | `.fp` / `.fup` (`.forcepause` / `.forceunpause`) | pause / reprise imposée par l'admin |
@@ -52,7 +52,6 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 | `.readyrequired <n>` | nombre de joueurs prêts demandé |
 | `.playout` | jouer tous les rounds (même si le match est plié) |
 | `.roundknife` (`.rk`) | active / coupe le knife round |
-| `.team1 <nom>` / `.team2 <nom>` | noms des équipes |
 | `.whitelist` (`.wl`) | réserve le serveur aux joueurs du match |
 | `.map <map>` / `.reloadmap` (`.rmap`) | change de map / recharge la map |
 | `.settings` | réglages du match en cours |
@@ -60,7 +59,10 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 | `.rcon <commande>` | commande dans la console du serveur |
 | `.prac` / `.match` (`.exitprac`) | mode entraînement / retour au mode match |
 | `.sleep` | met MatchZy en veille |
-| `.restart` (`.rr`) | ⚠️ décharge le match **sans prévenir le bot** : pour un match du bot, utiliser `.relancer` ou `.cancel` |
+
+Sur Discord, `/server` sert aux organisateurs, avant le match ou de l'extérieur : `/server launch` (envoyer le match),
+`/server cancel` (l'arrêter), `/server testmatch` (match de test), `/server status` (vérifier la connexion au serveur),
+`/server file`, `/server private`. Les commandes avec un point servent en jeu, pendant le match.
 
 ## Console du serveur / RCON
 
