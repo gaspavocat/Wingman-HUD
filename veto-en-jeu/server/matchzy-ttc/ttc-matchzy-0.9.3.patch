@@ -137,14 +137,14 @@ index 0000000..cab0436
 +    }
 +}
 diff --git a/Events.cs b/Events.cs
-index ee2ea52..7a0ca91 100644
+index ee2ea52..67bf04b 100644
 --- a/Events.cs
 +++ b/Events.cs
 @@ -275,6 +275,16 @@ public class MatchZySeriesResultEvent : MatchZyMatchEvent
      [JsonPropertyName("team2_series_score")]
      public required int Team2SeriesScore { get; init; }
  
-+    // TTC: "team1" / "team2" when that team forfeited by vote (.gg / .ff); left out otherwise.
++    // TTC: "team1" / "team2" when that team forfeited by vote (.ff); left out otherwise.
 +    [JsonPropertyName("forfeit")]
 +    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 +    public string? Forfeit { get; init; }
@@ -159,10 +159,10 @@ index ee2ea52..7a0ca91 100644
      }
 diff --git a/Forfeit.cs b/Forfeit.cs
 new file mode 100644
-index 0000000..ae5d393
+index 0000000..4e272cb
 --- /dev/null
 +++ b/Forfeit.cs
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,98 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Core.Attributes.Registration;
@@ -172,7 +172,7 @@ index 0000000..ae5d393
 +
 +namespace MatchZy
 +{
-+    // TTC: a team forfeits the match when all its players on the server type .gg / .ff (or !gg / !ff).
++    // TTC: a team forfeits the match when all its players on the server type .ff (or !ff). No .gg: players type "gg" out of politeness.
 +    public partial class MatchZy
 +    {
 +        private readonly Dictionary<string, HashSet<int>> forfeitVotes = new() { { "team1", new() }, { "team2", new() } };
@@ -181,12 +181,6 @@ index 0000000..ae5d393
 +        public string? forfeitingTeam = null;
 +        // TTC: set by .relancer: series_end carries "restart": true so that the bot loads the match again.
 +        public bool restartRequested = false;
-+
-+        [ConsoleCommand("css_gg", "Votes to forfeit the match (all players of the team must vote)")]
-+        public void OnGGCommand(CCSPlayerController? player, CommandInfo? command)
-+        {
-+            HandleForfeitVote(player);
-+        }
 +
 +        public void SendMatchHelp()
 +        {
@@ -226,7 +220,7 @@ index 0000000..ae5d393
 +            votes.RemoveWhere(id => !playerData.TryGetValue(id, out var p) || !p.IsValid || p.TeamNum != side);
 +            if (!votes.Add(player.UserId.Value))
 +            {
-+                PrintToPlayerChat(player, "Ton vote de forfait est déjà compté : ton coéquipier doit taper .gg aussi.");
++                PrintToPlayerChat(player, "Ton vote de forfait est déjà compté : ton coéquipier doit taper .ff aussi.");
 +                return;
 +            }
 +
@@ -238,7 +232,7 @@ index 0000000..ae5d393
 +                return;
 +            }
 +
-+            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{player.PlayerName}{ChatColors.Default} ({team.teamName}) veut déclarer forfait ({votes.Count}/{needed}). Son coéquipier tape {ChatColors.Green}.gg{ChatColors.Default} pour confirmer ({ForfeitLogic.VoteSeconds} s).");
++            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{player.PlayerName}{ChatColors.Default} ({team.teamName}) veut déclarer forfait ({votes.Count}/{needed}). Son coéquipier tape {ChatColors.Green}.ff{ChatColors.Default} pour confirmer ({ForfeitLogic.VoteSeconds} s).");
 +            forfeitVoteTimers[key]?.Kill();
 +            forfeitVoteTimers[key] = AddTimer(ForfeitLogic.VoteSeconds, () =>
 +            {
@@ -255,7 +249,7 @@ index 0000000..ae5d393
 +            Team loser = key == "team1" ? matchzyTeam1 : matchzyTeam2;
 +            Team winner = key == "team1" ? matchzyTeam2 : matchzyTeam1;
 +            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{loser.teamName}{ChatColors.Default} déclare forfait : {ChatColors.Green}{winner.teamName}{ChatColors.Default} gagne le match.");
-+            Log($"[DeclareForfeit] {loser.teamName} forfeits the series by vote (.gg).");
++            Log($"[DeclareForfeit] {loser.teamName} forfeits the series by vote (.ff).");
 +
 +            // A forfeit during the veto: stop it, and lift the veto pause so the server is not left frozen.
 +            vetoStateTimer?.Kill();
@@ -269,13 +263,13 @@ index 0000000..ae5d393
 +}
 diff --git a/ForfeitLogic.cs b/ForfeitLogic.cs
 new file mode 100644
-index 0000000..525310e
+index 0000000..8bf1839
 --- /dev/null
 +++ b/ForfeitLogic.cs
 @@ -0,0 +1,24 @@
 +namespace MatchZy
 +{
-+    // TTC: forfeit by vote (.gg / .ff) and the help message shown at the start of the match.
++    // TTC: forfeit by vote (.ff) and the help message shown at the start of the match.
 +    // This file must not depend on CounterStrikeSharp so that it can be unit tested (see tests/).
 +    public static class ForfeitLogic
 +    {
@@ -293,7 +287,7 @@ index 0000000..525310e
 +            "Commandes du match :",
 +            ".pause : met le match en pause · .unpause : reprendre (les 2 équipes le tapent)",
 +            ".tac : timeout tactique · .tec : pause technique",
-+            ".gg ou .ff : déclarer forfait (les 2 joueurs de l'équipe doivent le taper, 1 seul s'il est seul)",
++            ".ff : déclarer forfait (les 2 joueurs de l'équipe doivent le taper, 1 seul s'il est seul)",
 +        };
 +    }
 +}
@@ -463,15 +457,14 @@ index 6cdf6f7..ca5bd99 100644
          }
  
 diff --git a/MatchZy.cs b/MatchZy.cs
-index 01318b4..164a2ab 100644
+index 01318b4..4f2d305 100644
 --- a/MatchZy.cs
 +++ b/MatchZy.cs
-@@ -168,6 +168,12 @@ namespace MatchZy
+@@ -168,6 +168,11 @@ namespace MatchZy
                  { ".switch", OnTeamSwitch },
                  { ".swap", OnTeamSwitch },
                  { ".tech", OnTechCommand },
 +                { ".tec", OnTechCommand }, // TTC
-+                { ".gg", OnGGCommand }, // TTC: forfeit vote
 +                { ".cancel", OnCancelMatchCommand }, // TTC
 +                { ".annuler", OnCancelMatchCommand }, // TTC
 +                { ".relancer", OnRestartFromBotCommand }, // TTC
@@ -479,7 +472,7 @@ index 01318b4..164a2ab 100644
                  { ".p", OnPauseCommand },
                  { ".pause", OnPauseCommand },
                  { ".unpause", OnUnpauseCommand },
-@@ -270,6 +276,7 @@ namespace MatchZy
+@@ -270,6 +275,7 @@ namespace MatchZy
                  // UpdatePlayersMap();
              });
              RegisterListener<Listeners.OnEntitySpawned>(OnEntitySpawnedHandler);
@@ -936,10 +929,10 @@ index 0000000..f420cb5
 +}
 diff --git a/tests/MatchZy.Tests/ForfeitLogicTests.cs b/tests/MatchZy.Tests/ForfeitLogicTests.cs
 new file mode 100644
-index 0000000..9bbe76c
+index 0000000..7bf81b3
 --- /dev/null
 +++ b/tests/MatchZy.Tests/ForfeitLogicTests.cs
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,27 @@
 +using MatchZy;
 +
 +namespace MatchZy.Tests;
@@ -963,7 +956,8 @@ index 0000000..9bbe76c
 +    public void HelpNamesEveryCommand()
 +    {
 +        string all = string.Join("\n", ForfeitLogic.HelpLines);
-+        foreach (string c in new[] { ".pause", ".unpause", ".tac", ".tec", ".gg", ".ff" }) Assert.Contains(c, all);
++        foreach (string c in new[] { ".pause", ".unpause", ".tac", ".tec", ".ff" }) Assert.Contains(c, all);
++        Assert.DoesNotContain(".gg", all);
 +    }
 +}
 diff --git a/tests/MatchZy.Tests/MatchZy.Tests.csproj b/tests/MatchZy.Tests/MatchZy.Tests.csproj
