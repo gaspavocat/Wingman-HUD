@@ -26,10 +26,34 @@ index a1272b3..47172bd 100644
          {
              if (player != null) return;
 diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
-index 0ae332a..0d58fc0 100644
+index 0ae332a..ce0ce42 100644
 --- a/ConsoleCommands.cs
 +++ b/ConsoleCommands.cs
-@@ -205,6 +205,7 @@ namespace MatchZy
+@@ -66,6 +66,11 @@ namespace MatchZy
+         {
+             if (player == null) return;
+             Log($"[!ready command] Sent by: {player.UserId} readyAvailable: {readyAvailable} matchStarted: {matchStarted}");
++            if (!isMatchSetup && !matchStarted && !isPractice)
++            {
++                PrintToPlayerChat(player, "Pas de .ready ici : aucun match chargé (deathmatch). Un match se lance depuis Discord et démarre tout seul quand les joueurs sont connectés.");
++                return;
++            }
+             if (IsJoinReadyMode() && readyAvailable && !matchStarted)
+             {
+                 PrintToPlayerChat(player, Localizer["matchzy.ready.joinmode"]);
+@@ -102,6 +107,11 @@ namespace MatchZy
+         {
+             if (player == null) return;
+             Log($"[!unready command] {player.UserId}");
++            if (!isMatchSetup && !matchStarted && !isPractice)
++            {
++                PrintToPlayerChat(player, "Pas de .ready ici : aucun match chargé (deathmatch). Un match se lance depuis Discord et démarre tout seul quand les joueurs sont connectés.");
++                return;
++            }
+             if (IsJoinReadyMode() && readyAvailable && !matchStarted)
+             {
+                 PrintToPlayerChat(player, Localizer["matchzy.ready.joinmode"]);
+@@ -205,6 +215,7 @@ namespace MatchZy
          }
  
          [ConsoleCommand("css_tech", "Pause the match")]
@@ -37,7 +61,7 @@ index 0ae332a..0d58fc0 100644
          public void OnTechCommand(CCSPlayerController? player, CommandInfo? command)
          {
              PauseMatch(player, command);
-@@ -527,10 +528,43 @@ namespace MatchZy
+@@ -527,10 +538,43 @@ namespace MatchZy
              }
          }
  
@@ -83,7 +107,7 @@ index 0ae332a..0d58fc0 100644
              if (IsPlayerAdmin(player, "css_restart", "@css/config"))
              {
                  if (!isPractice)
-@@ -590,8 +624,6 @@ namespace MatchZy
+@@ -590,8 +634,6 @@ namespace MatchZy
              }
          }
  
@@ -92,7 +116,7 @@ index 0ae332a..0d58fc0 100644
          [ConsoleCommand("css_forcestart", "Force starts the match")]
          public void OnStartCommand(CCSPlayerController? player, CommandInfo? command)
          {
-@@ -610,6 +642,13 @@ namespace MatchZy
+@@ -610,6 +652,13 @@ namespace MatchZy
                  }
                  else
                  {
@@ -324,7 +348,7 @@ index 0000000..8bf1839
 +    }
 +}
 diff --git a/MapVeto.cs b/MapVeto.cs
-index f133c13..8826f78 100644
+index f133c13..1842088 100644
 --- a/MapVeto.cs
 +++ b/MapVeto.cs
 @@ -35,10 +35,10 @@ namespace MatchZy
@@ -342,7 +366,27 @@ index f133c13..8826f78 100644
              vetoStateTimer = AddTimer(1, VetoCountdown, TimerFlags.REPEAT);
              isVeto = true;
              readyAvailable = false;
-@@ -73,6 +73,8 @@ namespace MatchZy
+@@ -60,19 +60,25 @@ namespace MatchZy
+                 warningsPrinted = 0;
+                 int team1Captain = EnsureVetoCaptain("team1");
+                 int team2Captain = EnsureVetoCaptain("team2");
+-                if (team1Captain == -1 || team2Captain == -1)
++                // TTC: a team with nobody (match started with .forcestart) does not stop the veto: its choices are made at random.
++                if (team1Captain == -1 && team2Captain == -1)
+                 {
+                     AbortVeto();
+                     vetoStateTimer?.Kill();
+                     vetoStateTimer = null;
+                     return;
+                 }
+-                Server.PrintToChatAll($"{chatPrefix} Captain for {ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default}: {ChatColors.Green}{playerData[team1Captain].PlayerName}{ChatColors.Default}");
+-                Server.PrintToChatAll($"{chatPrefix} Captain for {ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default}: {ChatColors.Green}{playerData[team2Captain].PlayerName}{ChatColors.Default}");
++                foreach (var (captain, team) in new[] { (team1Captain, matchzyTeam1), (team2Captain, matchzyTeam2) })
++                {
++                    if (captain != -1) Server.PrintToChatAll($"{chatPrefix} Capitaine de {ChatColors.Green}{team.teamName}{ChatColors.Default} : {ChatColors.Green}{playerData[captain].PlayerName}{ChatColors.Default}");
++                    else Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{team.teamName}{ChatColors.Default} n'a aucun joueur : ses choix du veto seront faits au hasard.");
++                }
+ 
                  HandleVetoStep();
                  vetoStateTimer?.Kill();
                  vetoStateTimer = null;
@@ -351,7 +395,7 @@ index f133c13..8826f78 100644
                  return;
              }
              warningsPrinted++;
-@@ -104,9 +106,20 @@ namespace MatchZy
+@@ -104,9 +110,20 @@ namespace MatchZy
                  {
                      // Only 1 map left in the pool, add it by deduction and determine knife logic.
                      string mapName = matchConfig.MapsLeftInVetoPool[0];
@@ -374,7 +418,7 @@ index f133c13..8826f78 100644
                  }
                  else
                  {
-@@ -129,22 +142,22 @@ namespace MatchZy
+@@ -129,22 +146,22 @@ namespace MatchZy
                  case "team1_ban":
                      action = $"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} must now {ChatColors.Red}BAN{ChatColors.Default} a map.";
                      client = vetoCaptains["team1"];
@@ -401,8 +445,14 @@ index f133c13..8826f78 100644
                      break;
              }
              if (option == "invalid")
-@@ -160,12 +173,8 @@ namespace MatchZy
-                 AbortVeto();
+@@ -156,16 +173,12 @@ namespace MatchZy
+             client = EnsureVetoCaptain(captainTeam);
+             if (client == -1)
+             {
+-                Log($"[PromptForMapSelectionInChat] No player left on {captainTeam} to continue the veto, aborting it.");
+-                AbortVeto();
++                if (!AnyVetoPlayer()) { Log("[PromptForMapSelectionInChat] Nobody left to continue the veto, aborting it."); AbortVeto(); }
++                else Log($"[PromptForMapSelectionInChat] Nobody on {captainTeam}: the choice is made at random.");
                  return;
              }
 -            Server.PrintToChatAll($"{chatPrefix} {action}");
@@ -416,7 +466,17 @@ index f133c13..8826f78 100644
          }
  
          [ConsoleCommand("css_pick", "Picks map")]
-@@ -383,6 +392,15 @@ namespace MatchZy
+@@ -305,8 +318,7 @@ namespace MatchZy
+         public void AbortVeto()
+         {
+             // Todo: Add AbortVeto() when captain is disconnecting in-between veto
+-            Server.PrintToChatAll($"{chatPrefix} A team captain left during map selection. Map selection is paused.");
+-            Server.PrintToChatAll($"{chatPrefix} Type .ready when you are ready to resume map selection.");
++            Server.PrintToChatAll($"{chatPrefix} Plus aucun joueur dans les équipes : le veto est suspendu. Il reprendra quand les joueurs seront de retour.");
+             isPreVeto = true;
+             isVeto = false;
+             if (isPaused)
+@@ -383,17 +395,38 @@ namespace MatchZy
                  if (!playerData[key].IsValid || playerData[key].IsBot) continue;
                  if (playerData[key].TeamNum == teamSide) return key;
              }
@@ -432,7 +492,21 @@ index f133c13..8826f78 100644
  
              return -1;
          }
-@@ -393,7 +411,8 @@ namespace MatchZy
+ 
++        // TTC: is anyone (not a bot) still playing on T or CT?
++        public bool AnyVetoPlayer()
++        {
++            foreach (var key in playerData.Keys)
++            {
++                if (!playerData[key].IsValid || playerData[key].IsBot) continue;
++                if (playerData[key].TeamNum == 2 || playerData[key].TeamNum == 3) return true;
++            }
++            return false;
++        }
++
+         // Returns the team's veto captain, choosing a teammate if the current captain has left or changed team. -1 if the team has nobody left.
+         public int EnsureVetoCaptain(string team)
+         {
              Team matchzyTeam = team == "team1" ? matchzyTeam1 : matchzyTeam2;
              int teamSide = teamSides[matchzyTeam] == "CT" ? 3 : 2;
              int captain = vetoCaptains[team];
@@ -442,7 +516,7 @@ index f133c13..8826f78 100644
  
              int newCaptain = GetTeamCaptain(team);
              vetoCaptains[team] = newCaptain;
-@@ -519,7 +538,6 @@ namespace MatchZy
+@@ -519,17 +552,15 @@ namespace MatchZy
              Team matchzyTeam = (team == CsTeam.CounterTerrorist) ? reverseTeamSides["CT"] : reverseTeamSides["TERRORIST"];
              string teamString = (matchzyTeam == matchzyTeam1) ? "team1" : "team2";
              
@@ -450,7 +524,11 @@ index f133c13..8826f78 100644
  
              int client = EnsureVetoCaptain(teamString);
              if (client == -1)
-@@ -529,7 +547,6 @@ namespace MatchZy
+             {
+-                Log($"[PromptForSideSelectionInChat] No player left on {teamString} to continue the veto, aborting it.");
+-                AbortVeto();
++                if (!AnyVetoPlayer()) { Log("[PromptForSideSelectionInChat] Nobody left to continue the veto, aborting it."); AbortVeto(); }
++                else Log($"[PromptForSideSelectionInChat] Nobody on {teamString}: the side is chosen at random.");
                  return;
              }
  
@@ -556,6 +634,31 @@ index 01318b4..41df255 100644
                  }
                  if (commandName == ".rcon")
                  {
+diff --git a/MatchZySecurity.cs b/MatchZySecurity.cs
+index 33fcea6..fea487e 100644
+--- a/MatchZySecurity.cs
++++ b/MatchZySecurity.cs
+@@ -28,7 +28,7 @@ namespace MatchZy
+             "matchzy_pause_after_restore", "matchzy_use_pause_command_for_tactical_pause",
+             "matchzy_reset_cvars_on_series_end", "matchzy_stop_command_available",
+             "matchzy_time_to_start", "get5_time_to_start", "matchzy_time_to_start_veto", "get5_time_to_start_veto",
+-            "matchzy_ready_mode", "matchzy_join_start_delay",
++            "matchzy_ready_mode", "matchzy_join_start_delay", "matchzy_veto_solo",
+             "matchzy_max_tech_pauses", "get5_max_tech_pauses", "matchzy_tech_pause_time", "get5_tech_pause_time", "get5_allow_technical_pause",
+         };
+ 
+diff --git a/PluginSettings.cs b/PluginSettings.cs
+index edce4e8..2d027b4 100644
+--- a/PluginSettings.cs
++++ b/PluginSettings.cs
+@@ -46,6 +46,7 @@ namespace MatchZy
+                 ["matchzy_chat_prefix"] = Text(() => chatPrefix, v => chatPrefix = v),
+                 ["matchzy_admin_chat_prefix"] = Text(() => adminChatPrefix, v => adminChatPrefix = v),
+                 ["matchzy_autostart_mode"] = Int(() => autoStartMode, v => autoStartMode = v),
++                ["matchzy_veto_solo"] = Bool(() => vetoSolo, v => vetoSolo = v),
+                 ["matchzy_allow_force_ready"] = Bool(() => allowForceReady, v => allowForceReady = v),
+                 ["matchzy_max_saved_last_grenades"] = Int(() => maxLastGrenadesSavedLimit, v => maxLastGrenadesSavedLimit = v),
+                 ["matchzy_remote_backup_url"] = Url(() => backupUploadURL, v => backupUploadURL = v),
 diff --git a/PracticeMode.cs b/PracticeMode.cs
 index 464677c..99af926 100644
 --- a/PracticeMode.cs
@@ -603,10 +706,20 @@ index 200c90a..1517de9 100644
              switch (step)
              {
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..8a5e056 100644
+index f2f1297..187a8f4 100644
 --- a/Utility.cs
 +++ b/Utility.cs
-@@ -387,6 +387,8 @@ namespace MatchZy
+@@ -154,6 +154,9 @@ namespace MatchZy
+         private void SendUnreadyPlayersMessage()
+         {
+             if (!isWarmup || matchStarted) return;
++            // TTC: no ready reminders: without a loaded match nothing starts from .ready (deathmatch), and a loaded match
++            // starts by itself once the players have joined (join mode). Only the join countdown messages remain.
++            if (!isMatchSetup || IsJoinReadyMode()) return;
+             if (IsJoinReadyMode())
+             {
+                 // Join mode: nobody needs to type .ready; say how many players each team still needs (or that it is starting).
+@@ -387,6 +390,8 @@ namespace MatchZy
          {
              SetupLiveFlagsAndCfg();
              StartDemoRecordingAfterRestart(liveRestartDelay);
@@ -615,7 +728,16 @@ index f2f1297..8a5e056 100644
  
              // Storing 0-0 score backup file as lastBackupFileName, so that .stop functions properly in first round.
              lastBackupFileName = $"matchzy_{liveMatchId}_{matchConfig.CurrentMapNumber}_round00.txt";
-@@ -1942,6 +1944,10 @@ namespace MatchZy
+@@ -760,6 +765,8 @@ namespace MatchZy
+         private void CheckLiveRequired(bool fromJoinCountdown = false)
+         {
+             if (!readyAvailable || matchStarted) return;
++            // TTC: matches come from the bot: without a loaded match, .ready does not start a quick match.
++            if (!isMatchSetup) return;
+             if (IsJoinReadyMode() && !fromJoinCountdown) return;
+ 
+             // Todo: Implement a same ready system for both pug and match
+@@ -1942,6 +1949,10 @@ namespace MatchZy
              {
                  StartPracticeMode();
              }
@@ -628,10 +750,10 @@ index f2f1297..8a5e056 100644
          public int GetGameMode()
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..b721393
+index 0000000..64f444e
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,213 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Timers;
@@ -729,10 +851,19 @@ index 0000000..b721393
 +                vetoMenuCursor.Clear();
 +            }
 +
-+            int secondsLeft = VetoMenuLogic.SecondsLeft((DateTime.UtcNow - vetoMenuStepStart).TotalSeconds);
-+            if (secondsLeft == 0)
++            double elapsed = (DateTime.UtcNow - vetoMenuStepStart).TotalSeconds;
++            int secondsLeft = VetoMenuLogic.SecondsLeft(elapsed);
++            // TTC: a team with nobody (match started with .forcestart) gets its choice at random after a few seconds.
++            bool noCaptain = EnsureVetoCaptain(team) == -1;
++            if (noCaptain && !AnyVetoPlayer())
 +            {
-+                AutoVetoChoice(action, team);
++                AbortVeto();
++                StopVetoMenu();
++                return;
++            }
++            if (secondsLeft == 0 || (noCaptain && elapsed >= VetoMenuLogic.EmptyTeamSeconds))
++            {
++                AutoVetoChoice(action, team, noCaptain);
 +                return;
 +            }
 +
@@ -760,7 +891,7 @@ index 0000000..b721393
 +        }
 +
 +        // Time is up for the captain: ban / pick / side at random, then the veto goes on.
-+        private void AutoVetoChoice(VetoMenuAction action, string team)
++        private void AutoVetoChoice(VetoMenuAction action, string team, bool noPlayer = false)
 +        {
 +            List<string> options = VetoMenuOptions(action);
 +            int index = VetoMenuLogic.AutoChoice(options.Count, vetoMenuRandom.Next());
@@ -768,7 +899,8 @@ index 0000000..b721393
 +            string choice = options[index];
 +            string teamName = team == "team1" ? matchzyTeam1.teamName : matchzyTeam2.teamName;
 +            Log($"[AutoVetoChoice] {teamName} did not choose in {VetoMenuLogic.StepSeconds} s: {action} {choice} at random.");
-+            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{teamName}{ChatColors.Default} n'a pas choisi en {VetoMenuLogic.StepSeconds} s : choix au hasard.");
++            if (noPlayer) Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{teamName}{ChatColors.Default} n'a aucun joueur : choix au hasard ({choice}).");
++            else Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{teamName}{ChatColors.Default} n'a pas choisi en {VetoMenuLogic.StepSeconds} s : choix au hasard.");
 +            bool done = action switch
 +            {
 +                VetoMenuAction.Ban => BanMap(choice, GetTeamSideNumber(team)),
@@ -837,10 +969,10 @@ index 0000000..b721393
 +}
 diff --git a/VetoMenuLogic.cs b/VetoMenuLogic.cs
 new file mode 100644
-index 0000000..f420cb5
+index 0000000..146d550
 --- /dev/null
 +++ b/VetoMenuLogic.cs
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,164 @@
 +using System.Text;
 +
 +namespace MatchZy
@@ -869,6 +1001,8 @@ index 0000000..f420cb5
 +
 +        // Seconds a captain has for each step (ban, pick, side) before the server chooses at random.
 +        public const int StepSeconds = 30;
++        // Seconds before the random choice of a team with nobody on it (match started with .forcestart).
++        public const int EmptyTeamSeconds = 3;
 +
 +        // Seconds left in the current step, never below 0.
 +        public static int SecondsLeft(double secondsElapsed, int stepSeconds = StepSeconds)
