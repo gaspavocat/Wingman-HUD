@@ -26,7 +26,7 @@ index a1272b3..47172bd 100644
          {
              if (player != null) return;
 diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
-index 0ae332a..4c01a38 100644
+index 0ae332a..322dd0f 100644
 --- a/ConsoleCommands.cs
 +++ b/ConsoleCommands.cs
 @@ -205,6 +205,7 @@ namespace MatchZy
@@ -37,6 +37,43 @@ index 0ae332a..4c01a38 100644
          public void OnTechCommand(CCSPlayerController? player, CommandInfo? command)
          {
              PauseMatch(player, command);
+@@ -527,6 +528,36 @@ namespace MatchZy
+             }
+         }
+ 
++        // TTC: .cancel = cancels the match loaded by the bot (no winner; the bot marks it cancelled on Discord).
++        [ConsoleCommand("css_cancel", "TTC: cancels the current match (no winner)")]
++        [ConsoleCommand("css_annuler", "TTC: cancels the current match (no winner)")]
++        public void OnCancelMatchCommand(CCSPlayerController? player, CommandInfo? command)
++        {
++            HandleEndMatchCommand(player, "");
++        }
++
++        // TTC: .relancer / .restartmatch = restarts the match from the start (veto included): the match is cancelled with
++        // "restart": true in series_end, and the bot loads it again on the server, as /server launch would.
++        [ConsoleCommand("css_relancer", "TTC: restarts the current match from the start (the bot loads it again)")]
++        [ConsoleCommand("css_restartmatch", "TTC: restarts the current match from the start (the bot loads it again)")]
++        public void OnRestartFromBotCommand(CCSPlayerController? player, CommandInfo? command)
++        {
++            if (!IsPlayerAdmin(player, "css_endmatch", "@css/config"))
++            {
++                SendPlayerNotAdminMessage(player);
++                return;
++            }
++            if (isPractice || !isMatchSetup || seriesEnded)
++            {
++                ReplyToUserCommand(player, "Pas de match chargé par le bot à relancer.");
++                return;
++            }
++            Server.PrintToChatAll($"{chatPrefix} Un admin relance le match depuis le début : le bot le recharge dans quelques secondes.");
++            Log("[OnRestartFromBotCommand] Match cancelled for a restart: the bot loads it again.");
++            restartRequested = true;
++            ForceEndSeries(null);
++        }
++
+         [ConsoleCommand("css_restart", "Restarts the match")]
+         [ConsoleCommand("css_rr", "Restarts the match")]
+         public void OnRestartMatchCommand(CCSPlayerController? player, CommandInfo? command)
 diff --git a/Deathmatch.cs b/Deathmatch.cs
 new file mode 100644
 index 0000000..cab0436
@@ -100,10 +137,10 @@ index 0000000..cab0436
 +    }
 +}
 diff --git a/Events.cs b/Events.cs
-index ee2ea52..b3ecbf3 100644
+index ee2ea52..7a0ca91 100644
 --- a/Events.cs
 +++ b/Events.cs
-@@ -275,6 +275,11 @@ public class MatchZySeriesResultEvent : MatchZyMatchEvent
+@@ -275,6 +275,16 @@ public class MatchZySeriesResultEvent : MatchZyMatchEvent
      [JsonPropertyName("team2_series_score")]
      public required int Team2SeriesScore { get; init; }
  
@@ -112,15 +149,20 @@ index ee2ea52..b3ecbf3 100644
 +    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 +    public string? Forfeit { get; init; }
 +
++    // TTC: true when an admin asked for the match to be restarted (.relancer): the bot loads it again. Left out otherwise.
++    [JsonPropertyName("restart")]
++    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
++    public bool Restart { get; init; }
++
      public MatchZySeriesResultEvent() : base("series_end")
      {
      }
 diff --git a/Forfeit.cs b/Forfeit.cs
 new file mode 100644
-index 0000000..4496151
+index 0000000..ae5d393
 --- /dev/null
 +++ b/Forfeit.cs
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,104 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Core.Attributes.Registration;
@@ -137,6 +179,8 @@ index 0000000..4496151
 +        private readonly Dictionary<string, CounterStrikeSharp.API.Modules.Timers.Timer?> forfeitVoteTimers = new() { { "team1", null }, { "team2", null } };
 +        // "team1" / "team2" once a team has forfeited by vote: sent in series_end ("forfeit"), then cleared.
 +        public string? forfeitingTeam = null;
++        // TTC: set by .relancer: series_end carries "restart": true so that the bot loads the match again.
++        public bool restartRequested = false;
 +
 +        [ConsoleCommand("css_gg", "Votes to forfeit the match (all players of the team must vote)")]
 +        public void OnGGCommand(CCSPlayerController? player, CommandInfo? command)
@@ -352,20 +396,22 @@ index f133c13..acc9325 100644
  
          public bool ValidateMapBanLogic() 
 diff --git a/MatchManagement.cs b/MatchManagement.cs
-index 6cdf6f7..7bb20a9 100644
+index 6cdf6f7..ca5bd99 100644
 --- a/MatchManagement.cs
 +++ b/MatchManagement.cs
-@@ -728,7 +728,9 @@ namespace MatchZy
+@@ -728,7 +728,11 @@ namespace MatchZy
                  Team1SeriesScore = team1Score,
                  Team2SeriesScore = team2Score,
                  TimeUntilRestore = 10,
 +                Forfeit = forfeitingTeam,
++                Restart = restartRequested,
              };
 +            forfeitingTeam = null;
++            restartRequested = false;
              // Captured now: the match (and its remote log settings) may be reset before the event is sent.
              RemoteLogTarget target = CurrentRemoteLogTarget();
  
-@@ -744,10 +746,13 @@ namespace MatchZy
+@@ -744,10 +748,13 @@ namespace MatchZy
              if (restartDelay <= 0)
              {
                  ResetMatch(warmupCfgRequired);
@@ -380,19 +426,23 @@ index 6cdf6f7..7bb20a9 100644
          }
  
 diff --git a/MatchZy.cs b/MatchZy.cs
-index 01318b4..b36ec3a 100644
+index 01318b4..164a2ab 100644
 --- a/MatchZy.cs
 +++ b/MatchZy.cs
-@@ -168,6 +168,8 @@ namespace MatchZy
+@@ -168,6 +168,12 @@ namespace MatchZy
                  { ".switch", OnTeamSwitch },
                  { ".swap", OnTeamSwitch },
                  { ".tech", OnTechCommand },
 +                { ".tec", OnTechCommand }, // TTC
 +                { ".gg", OnGGCommand }, // TTC: forfeit vote
++                { ".cancel", OnCancelMatchCommand }, // TTC
++                { ".annuler", OnCancelMatchCommand }, // TTC
++                { ".relancer", OnRestartFromBotCommand }, // TTC
++                { ".restartmatch", OnRestartFromBotCommand }, // TTC
                  { ".p", OnPauseCommand },
                  { ".pause", OnPauseCommand },
                  { ".unpause", OnUnpauseCommand },
-@@ -270,6 +272,7 @@ namespace MatchZy
+@@ -270,6 +276,7 @@ namespace MatchZy
                  // UpdatePlayersMap();
              });
              RegisterListener<Listeners.OnEntitySpawned>(OnEntitySpawnedHandler);

@@ -1,6 +1,6 @@
 # MatchZy 0.9.3 modifié pour The Tournament Cave
 
-`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (7 changements) :
+`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (8 changements) :
 
 1. **Pas de knife round sur le decider** (et la map d'un BO1) : l'équipe qui n'a **pas** fait le dernier ban
    choisit son side (`.ct` / `.t`). Comme avant, sur une map pickée, c'est l'autre équipe qui choisit.
@@ -28,6 +28,10 @@
 7. **Test du veto en solo** : `matchzy_veto_solo 1` dans la console du serveur (ou par RCON), désactivé par défaut.
    Une équipe vide compte comme complète dès qu'un joueur est là, et ce joueur est capitaine des deux équipes
    (il fait les bans, les picks et les sides des deux). Remettre `matchzy_veto_solo 0` après le test.
+8. **Commandes admin pour le match du bot** : `.cancel` (ou `.annuler`) annule le match sans vainqueur (le bot le marque
+   annulé sur Discord, comme `.endmatch`). `.relancer` (ou `.restartmatch`) annule le match avec `"restart": true` dans
+   `series_end` : le bot le recharge tout seul sur le serveur, veto compris, comme un `/server launch`. Le `.restart` de
+   MatchZy, lui, décharge le match sans prévenir le bot : ne pas l'utiliser pour un match du bot.
 
 ### Tester le veto tout seul
 1. Console du serveur (ou RCON) : `matchzy_veto_solo 1`.
