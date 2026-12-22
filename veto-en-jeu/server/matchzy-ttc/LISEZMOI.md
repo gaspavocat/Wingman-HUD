@@ -23,8 +23,9 @@
    et `series_end` contient `"forfeit": "team1"` ou `"team2"` pour que le bot l'affiche comme un forfait. En entraînement,
    `.ff` garde son rôle d'origine (accélérer le temps).
 6. **Message d'aide** dans le chat au début du veto et de chaque map : `.pause` / `.unpause`, `.tac`, `.tec`
-   (nouvel alias de `.tech`), `.gg` / `.ff`. Et si le jeu est encore en warmup pendant le veto (son message partage la
-   place du menu et le fait clignoter), le serveur relance `mp_warmup_end` (3 fois au plus).
+   (nouvel alias de `.tech`), `.gg` / `.ff`. Le **veto se fait pendant le warmup** (chrono du warmup arrêté) et non plus
+   pendant une pause : le message « MATCH PAUSED » du jeu prenait la place du menu et le faisait clignoter. Le menu
+   affiche « W / S : choisir · E : valider » en bas ; plus d'indications du veto dans le chat.
 7. **Test du veto en solo** : `matchzy_veto_solo 1` dans la console du serveur (ou par RCON), désactivé par défaut.
    Une équipe vide compte comme complète dès qu'un joueur est là, et ce joueur est capitaine des deux équipes
    (il fait les bans, les picks et les sides des deux). Remettre `matchzy_veto_solo 0` après le test.
