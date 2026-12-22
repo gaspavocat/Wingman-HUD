@@ -1,45 +1,95 @@
-# MatchZy 0.9.3 modifié pour The Tournament Cave
+# MatchZy TTC (MatchZy 0.9.3 modifié pour The Tournament Cave)
 
-`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch` (8 changements) :
+`MatchZy.dll` = MatchZy 0.9.3 officiel + `ttc-matchzy-0.9.3.patch`. Plugin CounterStrikeSharp du serveur CS2 :
+il fait tourner les matchs envoyés par le bot (veto, warmup, maps, résultat) et le deathmatch entre les matchs.
 
-1. **Pas de knife round sur le decider** (et la map d'un BO1) : l'équipe qui n'a **pas** fait le dernier ban
-   choisit son side (`.ct` / `.t`). Comme avant, sur une map pickée, c'est l'autre équipe qui choisit.
-   Il faut `"side_type": "standard"` dans le fichier du match (le bot le met).
-2. **Pas de compte à rebours avant le veto** avec `matchzy_ready_mode 1` : 5 s au lieu de 30 s. Les 30 s de
-   warmup (`matchzy_join_start_delay 30`) restent avant chaque map.
-3. **Deathmatch quand aucun match n'est chargé** : nouveau `matchzy_autostart_mode 3`. Au démarrage du serveur
-   et après chaque fin de match (BO1/BO3, `/server cancel`, forfait), le serveur reste (ou passe) en mode **Wingman**
-   (seulement la zone Wingman de la map ; rechargement de la map si le serveur n'était pas en Wingman, `de_inferno`
-   si elle n'est pas valide) et exécute `cfg/MatchZy/deathmatch.cfg` : warmup sans fin, chacun pour soi,
-   AK-47 + Desert Eagle + kevlar au spawn, achat partout. Quand le bot charge un match, le warmup du match
-   remet les réglages normaux. Après un `/server cancel`, un match lancé juste après passe en priorité.
-4. **Menu de veto à l'écran** : pendant le veto, le capitaine dont c'est le tour voit un menu au centre de l'écran
-   (ban, pick, puis CT / T) : **W / S** pour changer de ligne, **E** pour valider. Les autres joueurs (et les casteurs)
-   voient qui doit jouer, les maps déjà choisies et celles qui restent. Les commandes `.ban` / `.pick` / `.ct` / `.t`
-   marchent toujours en secours. **Chrono de 30 s par étape** (affiché dans le menu, rouge sous 10 s) : sans choix du
-   capitaine, le serveur bannit / choisit la map / choisit le side au hasard et le dit dans le chat. Aperçu : `veto-en-jeu/captures/menu-veto-en-jeu.png`.
-5. **Forfait par vote** : `.gg` ou `.ff` (aussi `!gg` / `!ff`) pendant un match chargé (veto, warmup, maps). Les 2 joueurs de
-   l'équipe doivent le taper dans les 60 s (un seul suffit s'il est seul dans son équipe). L'autre équipe gagne la série,
-   et `series_end` contient `"forfeit": "team1"` ou `"team2"` pour que le bot l'affiche comme un forfait. En entraînement,
-   `.ff` garde son rôle d'origine (accélérer le temps).
-6. **Message d'aide** dans le chat au début du veto et de chaque map : `.pause` / `.unpause`, `.tac`, `.tec`
-   (nouvel alias de `.tech`), `.gg` / `.ff`. Le **veto se fait pendant le warmup** (chrono du warmup arrêté) et non plus
-   pendant une pause : le message « MATCH PAUSED » du jeu prenait la place du menu et le faisait clignoter. Le menu
-   affiche « W / S : choisir · E : valider » en bas ; plus d'indications du veto dans le chat.
-7. **Test du veto en solo** : `matchzy_veto_solo 1` dans la console du serveur (ou par RCON), désactivé par défaut.
-   Une équipe vide compte comme complète dès qu'un joueur est là, et ce joueur est capitaine des deux équipes
-   (il fait les bans, les picks et les sides des deux). Remettre `matchzy_veto_solo 0` après le test.
-8. **Commandes admin pour le match du bot** : `.cancel` (ou `.annuler`) annule le match sans vainqueur (le bot le marque
-   annulé sur Discord, comme `.endmatch`). `.relancer` (ou `.restartmatch`) annule le match avec `"restart": true` dans
-   `series_end` : le bot le recharge tout seul sur le serveur, veto compris, comme un `/server launch`. Le `.restart` de
-   MatchZy, lui, décharge le match sans prévenir le bot : ne pas l'utiliser pour un match du bot.
+## Ce qui change par rapport à MatchZy
 
-### Tester le veto tout seul
+| | Changement |
+|---|---|
+| Veto | **Menu à l'écran** pour le capitaine dont c'est le tour (W / S pour choisir, E pour valider), **30 s par étape** sinon choix au hasard. Les autres joueurs et les casteurs voient qui joue, les maps choisies et celles qui restent. Le veto se fait pendant le warmup (chrono arrêté), sans pause. |
+| Sides | Pas de knife round : sur une map pickée, l'autre équipe choisit son side ; sur le decider (ou la map d'un BO1), c'est l'équipe qui n'a pas fait le dernier ban. Il faut `"side_type": "standard"` dans le match (le bot le met). |
+| Départ | Avec `matchzy_ready_mode 1`, pas de `.ready` : le match part quand tout le monde est là, 5 s avant le veto, `matchzy_join_start_delay` (30 s) de warmup avant chaque map. |
+| Forfait | `.gg` / `.ff` : toute l'équipe présente vote dans les 60 s (un seul joueur s'il est seul). L'autre équipe gagne la série ; le bot l'enregistre comme forfait. |
+| Aide | Message dans le chat au début du veto et de chaque map avec les commandes des joueurs. |
+| Admin | `.cancel` (annule, le bot le marque annulé) et `.relancer` (le bot recharge le match depuis le début). |
+| Entre les matchs | `matchzy_autostart_mode 3` : deathmatch en zone Wingman (AK-47 + Deagle + kevlar, `cfg/MatchZy/deathmatch.cfg`) au démarrage et après chaque match. |
+| Test | `matchzy_veto_solo 1` : tester le veto tout seul (voir plus bas). |
+
+## Commandes des joueurs (chat du jeu)
+
+Les commandes s'écrivent avec un point (`.pause`) ; la plupart marchent aussi avec `!` (`!pause`).
+
+| Commande | Effet |
+|---|---|
+| Menu à l'écran | **W / S** : choisir, **E** : valider (ban, pick, puis side), pour le capitaine dont c'est le tour |
+| `.ban <map>` / `.pick <map>` | en secours : bannir / choisir une map (une partie du nom suffit, ex. `.ban nuke`) |
+| `.ct` / `.t` | en secours : choisir son side de départ quand c'est à son équipe |
+| `.pause` (`.p`) | met le match en pause |
+| `.unpause` (`.up`) | reprend le match (les deux équipes doivent le taper) |
+| `.tac` | timeout tactique |
+| `.tec` (`.tech`) | pause technique |
+| `.gg` / `.ff` | voter le forfait de son équipe (toute l'équipe présente, dans les 60 s) |
+| `.stop` | revenir au début du round en cours (les deux équipes doivent le taper, si les backups sont activés) |
+| `.coach t` / `.coach ct` / `.uncoach` | devenir coach d'une équipe / arrêter |
+| `.help` | liste des commandes de MatchZy |
+
+Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier prend la main.
+
+## Commandes admin (chat du jeu, admins MatchZy seulement)
+
+| Commande | Effet |
+|---|---|
+| `.cancel` (`.annuler`) | **annule le match** sans vainqueur ; le bot le marque annulé sur Discord |
+| `.relancer` (`.restartmatch`) | **relance le match depuis le début**, veto compris : le bot le recharge tout seul |
+| `.endmatch team1` / `.endmatch team2` (`.forceend`) | termine le match en donnant la victoire à une équipe (forfait) ; sans équipe = annulation |
+| `.forcestart` (`.start`, `.force`) | lance le match sans attendre tous les joueurs |
+| `.forceready` | déclare son équipe prête |
+| `.skipveto` (`.sv`) | saute le veto (maps dans l'ordre du match) |
+| `.fp` / `.fup` (`.forcepause` / `.forceunpause`) | pause / reprise imposée par l'admin |
+| `.restore <round>` | revient au début d'un round (backup) |
+| `.addreadytime <secondes>` | laisse plus de temps aux équipes pour être prêtes |
+| `.readyrequired <n>` | nombre de joueurs prêts demandé |
+| `.playout` | jouer tous les rounds (même si le match est plié) |
+| `.roundknife` (`.rk`) | active / coupe le knife round |
+| `.team1 <nom>` / `.team2 <nom>` | noms des équipes |
+| `.whitelist` (`.wl`) | réserve le serveur aux joueurs du match |
+| `.map <map>` / `.reloadmap` (`.rmap`) | change de map / recharge la map |
+| `.settings` | réglages du match en cours |
+| `.asay <texte>` | message admin à tout le serveur |
+| `.rcon <commande>` | commande dans la console du serveur |
+| `.prac` / `.match` (`.exitprac`) | mode entraînement / retour au mode match |
+| `.sleep` | met MatchZy en veille |
+| `.restart` (`.rr`) | ⚠️ décharge le match **sans prévenir le bot** : pour un match du bot, utiliser `.relancer` ou `.cancel` |
+
+## Console du serveur / RCON
+
+| Commande | Effet |
+|---|---|
+| `matchzy_loadmatch_url "<url>"` | charge un match (c'est ce que fait `/server launch`) |
+| `get5_endmatch` / `get5_endmatch team1` | annule le match / le termine avec un vainqueur |
+| `matchzy_listbackups <id>` / `matchzy_loadbackup <fichier>` | liste / restaure un backup |
+| `matchzy_addplayer <steamid64> team1\|team2\|spec "<nom>"` | ajoute un joueur au match chargé |
+| `get5_status` | état du match (JSON) |
+| `css_plugins reload MatchZy` | recharge le plugin (après avoir remplacé la DLL) |
+
+Réglages TTC (dans `cfg/MatchZy/config_override.cfg`, ou à taper dans la console) :
+
+| Réglage | Effet |
+|---|---|
+| `matchzy_autostart_mode 3` | deathmatch Wingman quand aucun match n'est chargé |
+| `matchzy_ready_mode 1` | départ sans `.ready`, quand tous les joueurs sont là |
+| `matchzy_join_start_delay 30` | secondes de warmup avant chaque map |
+| `matchzy_time_to_start_veto <s>` / `matchzy_time_to_start <s>` | temps pour être au complet, sinon forfait (le bot les règle) |
+| `matchzy_veto_solo 1` / `0` | test du veto tout seul (désactivé par défaut) |
+
+## Tester le veto tout seul
+
 1. Console du serveur (ou RCON) : `matchzy_veto_solo 1`.
 2. Sur Discord : `/server testmatch` en BO3 avec veto, toi seul dans l'équipe 1 (si un joueur est exigé en équipe 2,
    mets quelqu'un qui ne se connecte pas).
-3. Connecte-toi : le veto démarre, tu fais toutes les étapes avec le menu (W / S, E). Attends 30 s sur une étape pour
-   voir le choix au hasard. `.gg` termine le match.
+3. Connecte-toi : le veto démarre et tu es capitaine des deux équipes. Fais les étapes avec le menu (W / S, E) ;
+   attends 30 s sur une étape pour voir le choix au hasard. `.gg` termine le match.
 4. `matchzy_veto_solo 0` à la fin.
 
 ## Installer
@@ -48,25 +98,13 @@ Sur le serveur, garder une copie de l'ancien fichier puis remplacer :
 
 ```bash
 CSGO=/mnt/cs2disk/cs2-server/game/csgo
-cp "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll" ~/MatchZy.dll.officiel
+cp "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll" ~/MatchZy.dll.ancien
 cp MatchZy.dll "$CSGO/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll"
 ```
 
 Puis redémarrer le serveur (ou `css_plugins reload MatchZy` dans la console).
 
-⚠️ Une mise à jour de MatchZy écrase ce fichier : il faudra réappliquer le patch sur la nouvelle version
-(`git apply ttc-matchzy-0.9.3.patch` dans les sources de MatchZy, puis `dotnet build -c Release`, .NET 10).
-
-## Commandes du veto en secours (chat du jeu, capitaine de l'équipe dont c'est le tour)
-
-Le plus simple : le menu à l'écran (W / S puis E). Sinon :
-
-| Commande | Effet |
-|---|---|
-| `.ban nuke` | bannit une map (une partie du nom suffit) |
-| `.pick inferno` | choisit une map |
-| `.ct` / `.t` | choisit le side de départ |
-
-MatchZy prend comme capitaine le premier joueur de l'équipe ; s'il part, son coéquipier prend la main.
+⚠️ Une mise à jour de MatchZy écrase ce fichier : réappliquer le patch sur la nouvelle version
+(`git apply ttc-matchzy-0.9.3.patch` dans les sources de MatchZy 0.9.3, puis `dotnet build -c Release`, .NET 10).
 
 `MatchZy.dll` vient de MatchZy (licence MIT, © 2023 Shobhit Pathak), modifié pour ce tournoi.
