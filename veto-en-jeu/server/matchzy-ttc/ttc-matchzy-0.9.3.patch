@@ -26,7 +26,7 @@ index a1272b3..47172bd 100644
          {
              if (player != null) return;
 diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
-index 0ae332a..1f995be 100644
+index 0ae332a..012e172 100644
 --- a/ConsoleCommands.cs
 +++ b/ConsoleCommands.cs
 @@ -205,6 +205,7 @@ namespace MatchZy
@@ -74,6 +74,20 @@ index 0ae332a..1f995be 100644
          [ConsoleCommand("css_restart", "Restarts the match")]
          [ConsoleCommand("css_rr", "Restarts the match")]
          public void OnRestartMatchCommand(CCSPlayerController? player, CommandInfo? command)
+@@ -610,6 +641,13 @@ namespace MatchZy
+                 }
+                 else
+                 {
++                    // TTC: matches come from the bot. Without a loaded match, MatchZy would start a quick match on the
++                    // current map (no veto, teams named after players): refused, the match is launched from Discord.
++                    if (!isMatchSetup)
++                    {
++                        ReplyToUserCommand(player, "Aucun match chargé : lance-le depuis Discord (/server launch, ou /server testmatch pour un test). .forcestart sert à démarrer un match chargé sans attendre les joueurs (veto compris).");
++                        return;
++                    }
+                     //Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}Admin{ChatColors.Default} has started the game!");
+                     PrintToAllChat(Localizer["matchzy.cc.gamestarted"]);
+                     HandleMatchStart();
 diff --git a/Deathmatch.cs b/Deathmatch.cs
 new file mode 100644
 index 0000000..cab0436

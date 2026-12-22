@@ -12,7 +12,7 @@ il fait tourner les matchs envoyés par le bot (veto, warmup, maps, résultat) e
 | Départ | Avec `matchzy_ready_mode 1`, pas de `.ready` : le match part quand tout le monde est là, 5 s avant le veto, `matchzy_join_start_delay` (30 s) de warmup avant chaque map. |
 | Forfait | `.ff` (ou `!ff`) : toute l'équipe présente vote dans les 60 s (un seul joueur s'il est seul). L'autre équipe gagne la série ; le bot l'enregistre comme forfait. |
 | Aide | Message dans le chat au début du veto et de chaque map avec les commandes des joueurs. |
-| Admin | `.cancel` (annule, le bot le marque annulé) et `.relancer` (le bot recharge le match depuis le début). |
+| Admin | `.cancel` (annule, le bot le marque annulé) et `.relancer` (le bot recharge le match depuis le début). `.forcestart` refusé sans match chargé (MatchZy lançait sinon un match improvisé sur la map actuelle, sans veto). |
 | Entre les matchs | `matchzy_autostart_mode 3` : deathmatch en zone Wingman (AK-47 + Deagle + kevlar, `cfg/MatchZy/deathmatch.cfg`) au démarrage et après chaque match. |
 | Test | `matchzy_veto_solo 1` : tester le veto tout seul (voir plus bas). |
 
@@ -43,7 +43,7 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 | `.cancel` (`.annuler`) | **annule le match** sans vainqueur ; le bot le marque annulé sur Discord |
 | `.relancer` (`.restartmatch`) | **relance le match depuis le début**, veto compris : le bot le recharge tout seul |
 | `.endmatch team1` / `.endmatch team2` (`.forceend`) | termine le match en donnant la victoire à une équipe (forfait) ; sans équipe = annulation |
-| `.forcestart` (`.start`, `.force`) | lance le match sans attendre tous les joueurs |
+| `.forcestart` (`.start`, `.force`) | démarre le match chargé par le bot sans attendre tous les joueurs (veto compris). Sans match chargé, refusé : on lance depuis Discord |
 | `.forceready` | déclare son équipe prête |
 | `.skipveto` (`.sv`) | saute le veto (maps dans l'ordre du match) |
 | `.fp` / `.fup` (`.forcepause` / `.forceunpause`) | pause / reprise imposée par l'admin |
