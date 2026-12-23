@@ -85,7 +85,7 @@ index a1272b3..47172bd 100644
          {
              if (player != null) return;
 diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
-index 0ae332a..066060b 100644
+index 0ae332a..6691fb9 100644
 --- a/ConsoleCommands.cs
 +++ b/ConsoleCommands.cs
 @@ -66,6 +66,11 @@ namespace MatchZy
@@ -207,6 +207,53 @@ index 0ae332a..066060b 100644
                      //Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}Admin{ChatColors.Default} has started the game!");
                      PrintToAllChat(Localizer["matchzy.cc.gamestarted"]);
                      HandleMatchStart();
+@@ -621,6 +688,46 @@ namespace MatchZy
+             }
+         }
+ 
++        // TTC: .kick <player>: an admin kicks a player from the server (no ban). Part of the name is enough.
++        [ConsoleCommand("css_kick", "Kicks a player from the server. Usage: .kick <name>")]
++        public void OnKickCommand(CCSPlayerController? player, CommandInfo? command)
++        {
++            HandleKickCommand(player, command?.ArgString ?? "");
++        }
++
++        public void HandleKickCommand(CCSPlayerController? player, string argument)
++        {
++            if (!IsPlayerAdmin(player, "css_kick", "@css/kick"))
++            {
++                SendPlayerNotAdminMessage(player);
++                return;
++            }
++            string search = argument.Trim().Trim('"');
++            if (search == "")
++            {
++                ReplyToUserCommand(player, "Utilisation : .kick <joueur> (une partie du nom suffit)");
++                return;
++            }
++            var humans = Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && !p.IsHLTV && p.UserId.HasValue).ToList();
++            var matches = humans.Where(p => p.PlayerName.Equals(search, StringComparison.OrdinalIgnoreCase)).ToList();
++            if (matches.Count == 0) matches = humans.Where(p => p.PlayerName.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
++            if (matches.Count == 0)
++            {
++                ReplyToUserCommand(player, $"Aucun joueur ne correspond à « {search} ».");
++                return;
++            }
++            if (matches.Count > 1)
++            {
++                ReplyToUserCommand(player, $"Plusieurs joueurs correspondent à « {search} » : {string.Join(", ", matches.Select(p => p.PlayerName))}. Précise le nom.");
++                return;
++            }
++            var target = matches[0];
++            string by = player?.PlayerName ?? "la console";
++            Log($"[HandleKickCommand] {target.PlayerName} ({target.SteamID}) kicked by {by}");
++            PrintToAllChat($"{ChatColors.Green}{target.PlayerName}{ChatColors.Default} a été expulsé du serveur par un admin.");
++            Server.ExecuteCommand($"kickid {(ushort)target.UserId!.Value}");
++        }
++
+         [ConsoleCommand("css_asay", "Say as an admin")]
+         public void OnAdminSay(CCSPlayerController? player, CommandInfo? command)
+         {
 diff --git a/DamageInfo.cs b/DamageInfo.cs
 index bdbd3bd..d9c6378 100644
 --- a/DamageInfo.cs
@@ -851,7 +898,7 @@ index 6cdf6f7..3bcab1d 100644
          }
  
 diff --git a/MatchZy.cs b/MatchZy.cs
-index 01318b4..83b8dfd 100644
+index 01318b4..5ddf92a 100644
 --- a/MatchZy.cs
 +++ b/MatchZy.cs
 @@ -168,6 +168,8 @@ namespace MatchZy
@@ -886,23 +933,34 @@ index 01318b4..83b8dfd 100644
              RegisterEventHandler<EventPlayerTeam>((@event, info) => {
                  CCSPlayerController? player = @event.Userid;
                  if (!IsPlayerValid(player)) return HookResult.Continue;
-@@ -539,13 +539,9 @@ namespace MatchZy
+@@ -471,6 +471,10 @@ namespace MatchZy
+                     HandleEndMatchCommand(player, messageCommandArg);
+                 }
+ 
++                if (commandName == ".kick")
++                {
++                    HandleKickCommand(player, messageCommandArg);
++                }
+                 if (commandName == ".map")
+                 {
+                     HandleMapChangeCommand(player, messageCommandArg);
+@@ -539,13 +543,9 @@ namespace MatchZy
                  {
                      HandleSpawnCommand(player, messageCommandArg, (byte)CsTeam.Terrorist, "tspawn");
                  }
 -                if (commandName == ".team1")
-+                if (commandName == ".team1" || commandName == ".team2")
-                 {
+-                {
 -                    HandleTeamNameChangeCommand(player, messageCommandArg, 1);
 -                }
 -                if (commandName == ".team2")
--                {
++                if (commandName == ".team1" || commandName == ".team2")
+                 {
 -                    HandleTeamNameChangeCommand(player, messageCommandArg, 2);
 +                    ReplyToUserCommand(player, "Les noms des équipes viennent du bot (Discord et HUD) : .team1 / .team2 sont désactivés.");
                  }
                  if (commandName == ".rcon")
                  {
-@@ -553,7 +549,7 @@ namespace MatchZy
+@@ -553,7 +553,7 @@ namespace MatchZy
                      {
                          Log($"[RCON] {player.PlayerName} ({player.SteamID}) executed: {MatchZySecurity.RedactConsoleCommand(messageCommandArg)}");
                          Server.ExecuteCommand(messageCommandArg);
@@ -1226,7 +1284,7 @@ index 3aace62..685e404 100644
          }
  
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..336fe3a 100644
+index f2f1297..2a79520 100644
 --- a/Utility.cs
 +++ b/Utility.cs
 @@ -154,6 +154,9 @@ namespace MatchZy
@@ -1398,7 +1456,7 @@ index f2f1297..336fe3a 100644
 -                string stopCommandMessage = isStopCommandAvailable ? ", .stop" : "";
 -                player!.PrintToChat($" {ChatColors.Green}Pause/Restore: {ChatColors.Default}.pause, .unpause, .tac, .tech{stopCommandMessage}");
 -                return;
-+                Line("Admin", ".forcestart, .cancel, .restart, .endmatch team1|team2, .skipveto, .fp, .fup, .restore <round>");
++                Line("Admin", ".forcestart, .cancel, .restart, .kick <joueur>, .endmatch team1|team2, .skipveto, .fp, .fup, .restore <round>");
 +                Line("Admin", ".addreadytime <s>, .playout, .roundknife, .whitelist, .map <map>, .reloadmap, .settings, .asay, .rcon, .prac, .sleep");
              }
          }

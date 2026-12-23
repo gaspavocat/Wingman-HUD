@@ -43,6 +43,7 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 |---|---|
 | `.cancel` | **annule le match** sans vainqueur ; le bot le marque annulé sur Discord (comme `/server cancel`) |
 | `.restart` | **relance le match depuis le début**, veto compris : le bot le recharge (sinon le serveur le recharge lui-même au bout de 15 s) |
+| `.kick <joueur>` | expulse un joueur du serveur, sans bannissement (une partie du nom suffit ; si plusieurs joueurs correspondent, la liste s'affiche) |
 | `.endmatch team1` / `.endmatch team2` | termine le match en donnant la victoire à une équipe (pour annuler : `.cancel`) |
 | `.forcestart` | démarre le match chargé par le bot sans attendre tous les joueurs, veto compris (une équipe vide a ses choix faits au hasard). Sans match chargé, refusé : on lance depuis Discord |
 | `.forceready` | déclare son équipe prête |
