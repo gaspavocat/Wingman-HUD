@@ -814,12 +814,13 @@ index f2f1297..1740dc9 100644
          public int GetGameMode()
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..9cd37c8
+index 0000000..75f16a4
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,313 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
++using CounterStrikeSharp.API.Modules.Cvars;
 +using CounterStrikeSharp.API.Modules.Timers;
 +using CounterStrikeSharp.API.Modules.Utils;
 +
@@ -865,6 +866,7 @@ index 0000000..9cd37c8
 +        {
 +            vetoFreezeTimer?.Kill();
 +            vetoFrozen.Clear();
++            BlockVetoBuying();
 +            vetoFreezeTimer = AddTimer(0.5f, UpdateVetoFreeze, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
 +            UpdateVetoFreeze();
 +        }
@@ -907,6 +909,7 @@ index 0000000..9cd37c8
 +        {
 +            vetoFreezeTimer?.Kill();
 +            vetoFreezeTimer = null;
++            RestoreVetoBuying();
 +            foreach (var (userId, player) in playerData)
 +            {
 +                if (!IsPlayerValid(player)) continue;
@@ -914,6 +917,36 @@ index 0000000..9cd37c8
 +                if (pawn != null && pawn.IsValid && pawn.MoveType == MoveType_t.MOVETYPE_OBSOLETE) SetMoveType(pawn, MoveType_t.MOVETYPE_WALK);
 +            }
 +            vetoFrozen.Clear();
++        }
++
++        // TTC: no buying during the veto; the values from before are put back at its end.
++        private (int guns, bool grenades, float buyTime)? buyingBeforeVeto = null;
++
++        private void BlockVetoBuying()
++        {
++            if (buyingBeforeVeto == null)
++            {
++                try
++                {
++                    buyingBeforeVeto = (ConVar.Find("mp_buy_allow_guns")!.GetPrimitiveValue<int>(),
++                        ConVar.Find("mp_buy_allow_grenades")!.GetPrimitiveValue<bool>(),
++                        ConVar.Find("mp_buytime")!.GetPrimitiveValue<float>());
++                }
++                catch (Exception ex)
++                {
++                    Log($"[BlockVetoBuying] Could not read the buy settings: {ex.Message}");
++                    buyingBeforeVeto = (255, true, 20f);
++                }
++            }
++            Server.ExecuteCommand("mp_buy_allow_guns 0; mp_buy_allow_grenades 0; mp_buytime 0");
++        }
++
++        private void RestoreVetoBuying()
++        {
++            if (buyingBeforeVeto == null) return;
++            var (guns, grenades, buyTime) = buyingBeforeVeto.Value;
++            buyingBeforeVeto = null;
++            Server.ExecuteCommand(FormattableString.Invariant($"mp_buy_allow_guns {guns}; mp_buy_allow_grenades {(grenades ? 1 : 0)}; mp_buytime {buyTime}"));
 +        }
 +
 +        private static void SetMoveType(CCSPlayerPawn pawn, MoveType_t moveType)
