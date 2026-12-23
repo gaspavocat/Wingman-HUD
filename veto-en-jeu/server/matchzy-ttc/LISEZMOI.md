@@ -13,7 +13,7 @@ il fait tourner les matchs envoyés par le bot (veto, warmup, maps, résultat) e
 | Forfait | `.ff` (ou `!ff`) : toute l'équipe présente vote dans les 60 s (un seul joueur s'il est seul). L'autre équipe gagne la série ; le bot l'enregistre comme forfait. |
 | Aide | Message dans le chat au début du veto et de chaque map avec les commandes des joueurs. |
 | Admin | `.cancel` (annule, le bot le marque annulé) et `.restart` (le bot recharge le match depuis le début ; s'il ne l'a pas fait au bout de 15 s, le serveur recharge lui-même le même match, veto compris). `.forcestart` démarre le match chargé même si une équipe est incomplète, veto compris : les choix d'une équipe sans joueur sont faits au hasard après 3 s. Refusé sans match chargé (MatchZy lançait sinon un match improvisé sur la map actuelle, sans veto). Doublons retirés (`.annuler`, `.relancer`, `.restartmatch`, `.rr`, `.start`, `.force`) ; `.team1` / `.team2` désactivés (les noms viennent du bot). |
-| Entre les matchs | `matchzy_autostart_mode 3` : deathmatch en zone Wingman (AK-47 + Deagle + kevlar, `cfg/MatchZy/deathmatch.cfg`) au démarrage et après chaque match. |
+| Entre les matchs | `matchzy_autostart_mode 3` : deathmatch en zone Wingman (AK-47 + Deagle + kevlar, munitions infinies, `cfg/MatchZy/deathmatch.cfg`) au démarrage, après chaque match et après `.exitprac`. |
 | Test | `matchzy_veto_solo 1` : tester le veto tout seul (voir plus bas). |
 
 ## Commandes des joueurs (chat du jeu)
@@ -57,7 +57,7 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 | `.settings` | réglages du match en cours |
 | `.asay <texte>` | message admin à tout le serveur |
 | `.rcon <commande>` | commande dans la console du serveur |
-| `.prac` / `.match` (`.exitprac`) | mode entraînement / retour au mode match |
+| `.prac` / `.match` (`.exitprac`) | mode entraînement / sortie de l'entraînement : retour au deathmatch si aucun match n'est chargé |
 | `.sleep` | met MatchZy en veille |
 
 Sur Discord, `/server` sert aux organisateurs, avant le match ou de l'extérieur : `/server launch` (envoyer le match),

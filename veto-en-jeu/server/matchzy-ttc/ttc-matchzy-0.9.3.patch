@@ -756,7 +756,7 @@ index 200c90a..1517de9 100644
              switch (step)
              {
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..187a8f4 100644
+index f2f1297..1740dc9 100644
 --- a/Utility.cs
 +++ b/Utility.cs
 @@ -154,6 +154,9 @@ namespace MatchZy
@@ -787,7 +787,21 @@ index f2f1297..187a8f4 100644
              if (IsJoinReadyMode() && !fromJoinCountdown) return;
  
              // Todo: Implement a same ready system for both pug and match
-@@ -1942,6 +1949,10 @@ namespace MatchZy
+@@ -1401,6 +1408,13 @@ namespace MatchZy
+             if (matchStarted || (!isPractice && !isSleep)) return;
+             EndPracticeMode();
+             ResetMatch();
++            // TTC: without a loaded match the server goes back to the deathmatch (matchzy_autostart_mode 3), e.g. after .exitprac.
++            if (autoStartMode == 3 && !isMatchSetup)
++            {
++                Server.PrintToChatAll($"{chatPrefix} Fin de l'entraînement : retour au deathmatch.");
++                StartDeathmatchMode(1);
++                return;
++            }
+             Server.PrintToChatAll($"{chatPrefix} Match mode loaded!");
+         }
+ 
+@@ -1942,6 +1956,10 @@ namespace MatchZy
              {
                  StartPracticeMode();
              }
