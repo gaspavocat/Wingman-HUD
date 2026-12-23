@@ -1483,10 +1483,10 @@ index f2f1297..2a79520 100644
                  }
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..75f16a4
+index 0000000..3c5f4f7
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,313 @@
+@@ -0,0 +1,344 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Cvars;
@@ -1571,6 +1571,7 @@ index 0000000..75f16a4
 +                }
 +                else if (spawnsData.TryGetValue(team, out var used)) spawnIndex[team]++;
 +                if (pawn.MoveType != MoveType_t.MOVETYPE_OBSOLETE) SetMoveType(pawn, MoveType_t.MOVETYPE_OBSOLETE);
++                BlockVetoShooting(pawn);
 +            }
 +        }
 +
@@ -1584,6 +1585,18 @@ index 0000000..75f16a4
 +                if (!IsPlayerValid(player)) continue;
 +                var pawn = player.PlayerPawn.Value;
 +                if (pawn != null && pawn.IsValid && pawn.MoveType == MoveType_t.MOVETYPE_OBSOLETE) SetMoveType(pawn, MoveType_t.MOVETYPE_WALK);
++                if (pawn != null && pawn.IsValid && pawn.WeaponServices?.MyWeapons != null)
++                {
++                    foreach (var handle in pawn.WeaponServices.MyWeapons)
++                    {
++                        var weapon = handle.Value;
++                        if (weapon == null || !weapon.IsValid || weapon.NextPrimaryAttackTick <= Server.TickCount) continue;
++                        weapon.NextPrimaryAttackTick = Server.TickCount;
++                        weapon.NextSecondaryAttackTick = Server.TickCount;
++                        Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
++                        Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextSecondaryAttackTick");
++                    }
++                }
 +            }
 +            vetoFrozen.Clear();
 +        }
@@ -1616,6 +1629,24 @@ index 0000000..75f16a4
 +            var (guns, grenades, buyTime) = buyingBeforeVeto.Value;
 +            buyingBeforeVeto = null;
 +            Server.ExecuteCommand(FormattableString.Invariant($"mp_buy_allow_guns {guns}; mp_buy_allow_grenades {(grenades ? 1 : 0)}; mp_buytime {buyTime}"));
++        }
++
++        // TTC: no shooting, knifing or grenade during the veto, as in the freeze time: the next attack of every weapon is
++        // pushed 2 s ahead, twice a second, so it comes back by itself within 2 s after the veto.
++        private static void BlockVetoShooting(CCSPlayerPawn pawn)
++        {
++            var weapons = pawn.WeaponServices?.MyWeapons;
++            if (weapons == null) return;
++            int blockedUntil = Server.TickCount + 128;
++            foreach (var handle in weapons)
++            {
++                var weapon = handle.Value;
++                if (weapon == null || !weapon.IsValid) continue;
++                weapon.NextPrimaryAttackTick = blockedUntil;
++                weapon.NextSecondaryAttackTick = blockedUntil;
++                Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
++                Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextSecondaryAttackTick");
++            }
 +        }
 +
 +        private static void SetMoveType(CCSPlayerPawn pawn, MoveType_t moveType)
