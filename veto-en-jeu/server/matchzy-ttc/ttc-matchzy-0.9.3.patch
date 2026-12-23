@@ -1008,7 +1008,7 @@ index edce4e8..2d027b4 100644
                  ["matchzy_max_saved_last_grenades"] = Int(() => maxLastGrenadesSavedLimit, v => maxLastGrenadesSavedLimit = v),
                  ["matchzy_remote_backup_url"] = Url(() => backupUploadURL, v => backupUploadURL = v),
 diff --git a/PracticeMode.cs b/PracticeMode.cs
-index 464677c..3afe632 100644
+index 464677c..6724bc5 100644
 --- a/PracticeMode.cs
 +++ b/PracticeMode.cs
 @@ -182,15 +182,15 @@ namespace MatchZy
@@ -1035,7 +1035,25 @@ index 464677c..3afe632 100644
          }
  
          public void GetSpawns()
-@@ -566,7 +566,7 @@ namespace MatchZy
+@@ -217,10 +217,16 @@ namespace MatchZy
+                 }
+             }
+ 
++            // TTC: the T spawns get their own lowest priority (it was the CT one, which could leave T without spawns).
+             var spawnst = Utilities.FindAllEntitiesByDesignerName<SpawnPoint>("info_player_terrorist");
++            int minPriorityT = 1;
+             foreach (var spawn in spawnst)
+             {
+-                if (spawn.IsValid && spawn.Enabled && spawn.Priority == minPriority)
++                if (spawn.IsValid && spawn.Enabled && spawn.Priority < minPriorityT) minPriorityT = spawn.Priority;
++            }
++            foreach (var spawn in spawnst)
++            {
++                if (spawn.IsValid && spawn.Enabled && spawn.Priority == minPriorityT)
+                 {
+                     spawnsData[(byte)CsTeam.Terrorist].Add(new Position(spawn.CBodyComponent?.SceneNode?.AbsOrigin!, spawn.CBodyComponent?.SceneNode?.AbsRotation!));
+                 }
+@@ -566,7 +572,7 @@ namespace MatchZy
                  var savedNadesDict = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, Dictionary<string, string>>>>(existingJson)
                                      ?? new Dictionary<string, Dictionary<string, Dictionary<string, string>>>();
  
@@ -1044,7 +1062,7 @@ index 464677c..3afe632 100644
  
                  // List lineups for the specified player
                  ListLineups(player, "default", Server.MapName, savedNadesDict, nadeFilter);
-@@ -577,7 +577,7 @@ namespace MatchZy
+@@ -577,7 +583,7 @@ namespace MatchZy
              catch (JsonException ex)
              {
                  Log($"Error handling JSON: {ex.Message}");
@@ -1053,7 +1071,7 @@ index 464677c..3afe632 100644
              }
          }
  
-@@ -1322,11 +1322,17 @@ namespace MatchZy
+@@ -1322,11 +1328,17 @@ namespace MatchZy
          [ConsoleCommand("css_ff", "Fast forwards the timescale to 20 seconds")]
          public void OnFFCommand(CCSPlayerController? player, CommandInfo? command)
          {
@@ -1072,7 +1090,7 @@ index 464677c..3afe632 100644
                  return;
              }
  
-@@ -1338,7 +1344,7 @@ namespace MatchZy
+@@ -1338,7 +1350,7 @@ namespace MatchZy
                  playerData[key].PlayerPawn.Value!.MoveType = MoveType_t.MOVETYPE_NONE;
              }
  
@@ -1081,7 +1099,7 @@ index 464677c..3afe632 100644
              Server.ExecuteCommand("host_timescale 10");
              fastForwardTimer = AddTimer(20.0f, ResetFastForward);
  
-@@ -1407,10 +1413,10 @@ namespace MatchZy
+@@ -1407,10 +1419,10 @@ namespace MatchZy
              if (noFlashList.Contains(userId))
              {
                  noFlashList.Remove(userId);
@@ -1094,7 +1112,7 @@ index 464677c..3afe632 100644
                  Server.NextFrame(() => KillFlashEffect(player));
              }
  
-@@ -1895,8 +1901,8 @@ namespace MatchZy
+@@ -1895,8 +1907,8 @@ namespace MatchZy
              {
                  playerTimers[userId].KillTimer();
                  double timerResult = playerTimers[userId].GetTimerResult();
@@ -1105,7 +1123,7 @@ index 464677c..3afe632 100644
                  playerTimers.Remove(userId);
              }
              else
-@@ -1906,7 +1912,7 @@ namespace MatchZy
+@@ -1906,7 +1918,7 @@ namespace MatchZy
                      StartTime = DateTime.Now,
                      Timer = AddTimer(0.1f, () => DisplayPracticeTimerCenter(userId), TimerFlags.REPEAT)
                  };
@@ -1114,7 +1132,7 @@ index 464677c..3afe632 100644
              }
          }
  
-@@ -1967,7 +1973,7 @@ namespace MatchZy
+@@ -1967,7 +1979,7 @@ namespace MatchZy
  
              ConVar.Find("mp_solid_teammates")!.SetValue(newSolidValue);
  
@@ -1123,7 +1141,7 @@ index 464677c..3afe632 100644
          }
  
          [ConsoleCommand("css_impacts", "Toggles sv_showimpacts in practice mode")]
-@@ -1981,7 +1987,7 @@ namespace MatchZy
+@@ -1981,7 +1993,7 @@ namespace MatchZy
  
              Server.ExecuteCommand($"sv_showimpacts {newImpactValue}");
  
@@ -1132,7 +1150,7 @@ index 464677c..3afe632 100644
          }
  
          [ConsoleCommand("css_traj", "Toggles sv_grenade_trajectory_prac_pipreview in practice mode")]
-@@ -1994,7 +2000,7 @@ namespace MatchZy
+@@ -1994,7 +2006,7 @@ namespace MatchZy
  
              Server.ExecuteCommand($"sv_grenade_trajectory_prac_pipreview {!trajValue}");
  
@@ -1284,7 +1302,7 @@ index 3aace62..685e404 100644
          }
  
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..2a79520 100644
+index f2f1297..48d1a42 100644
 --- a/Utility.cs
 +++ b/Utility.cs
 @@ -154,6 +154,9 @@ namespace MatchZy
@@ -1481,12 +1499,27 @@ index f2f1297..2a79520 100644
                      KickPlayer(player);
                      return true;
                  }
+@@ -2152,7 +2171,13 @@ namespace MatchZy
+                     var gameRules = GetGameRules();
+                     if (gameRules.WarmupPeriod)
+                     {
+-                        player.Respawn();
++                        // TTC: respawned a moment later: right after SwitchTeam the game could still use the old team's
++                        // spawns (a CT player appearing on the T spawn).
++                        AddTimer(0.2f, () =>
++                        {
++                            if (player == null || !player.IsValid || player.Connected != PlayerConnectedState.Connected || player.Team != team) return;
++                            player.Respawn();
++                        });
+                     }
+                 }
+             });
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..3c5f4f7
+index 0000000..6b286bb
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,345 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Cvars;
@@ -1529,7 +1562,7 @@ index 0000000..3c5f4f7
 +        // TTC: during the veto (warmup, no match pause so that "MATCH PAUSED" does not hide the menu) the players are put
 +        // on their team's spawns and cannot move. Checked twice a second: a player who joins or respawns is frozen too.
 +        private CounterStrikeSharp.API.Modules.Timers.Timer? vetoFreezeTimer = null;
-+        private readonly HashSet<int> vetoFrozen = new();
++        private readonly Dictionary<int, byte> vetoFrozen = new(); // userId -> team they were put on a spawn of
 +
 +        public void StartVetoFreeze()
 +        {
@@ -1559,7 +1592,8 @@ index 0000000..3c5f4f7
 +                    vetoFrozen.Remove(userId); // put back on a spawn once respawned
 +                    continue;
 +                }
-+                if (!vetoFrozen.Contains(userId))
++                // Put on a spawn of their team once, and again if they change team (e.g. moved to their match team).
++                if (!vetoFrozen.TryGetValue(userId, out byte frozenTeam) || frozenTeam != team)
 +                {
 +                    if (spawnsData.TryGetValue(team, out var spawns) && spawns.Count > 0)
 +                    {
@@ -1567,7 +1601,7 @@ index 0000000..3c5f4f7
 +                        spawnIndex[team]++;
 +                        pawn.Teleport(spawn.PlayerPosition, spawn.PlayerAngle, new Vector(0, 0, 0));
 +                    }
-+                    vetoFrozen.Add(userId);
++                    vetoFrozen[userId] = team;
 +                }
 +                else if (spawnsData.TryGetValue(team, out var used)) spawnIndex[team]++;
 +                if (pawn.MoveType != MoveType_t.MOVETYPE_OBSOLETE) SetMoveType(pawn, MoveType_t.MOVETYPE_OBSOLETE);
