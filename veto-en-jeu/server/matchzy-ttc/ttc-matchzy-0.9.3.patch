@@ -1,3 +1,62 @@
+diff --git a/BackupManagement.cs b/BackupManagement.cs
+index 762a51d..c824ace 100644
+--- a/BackupManagement.cs
++++ b/BackupManagement.cs
+@@ -730,7 +730,7 @@ namespace MatchZy
+ 
+             if (backups.Count == 0)
+             {
+-                command.ReplyToCommand("Found no backup files matching the provided parameters.");
++                command.ReplyToCommand("Aucun backup ne correspond à ces paramètres.");
+             }
+ 
+             foreach (string backup in backups)
+diff --git a/Coach.cs b/Coach.cs
+index 0e756e7..f238e8d 100644
+--- a/Coach.cs
++++ b/Coach.cs
+@@ -24,12 +24,12 @@ public partial class MatchZy
+         if (!IsPlayerValid(player)) return;
+         if (isPractice)
+         {
+-            ReplyToUserCommand(player, "Coach command can only be used in match mode!");
++            ReplyToUserCommand(player, "La commande .coach ne marche qu'en mode match.");
+             return;
+         }
+         if (IsWingmanMode())
+         {
+-            ReplyToUserCommand(player, "Coach command cannot be used in wingman!");
++            ReplyToUserCommand(player, "Pas de coach en Wingman.");
+             return;
+         }
+ 
+@@ -37,13 +37,13 @@ public partial class MatchZy
+ 
+         if (side != "t" && side != "ct")
+         {
+-            ReplyToUserCommand(player, "Usage: .coach t or .coach ct");
++            ReplyToUserCommand(player, "Utilisation : .coach t ou .coach ct");
+             return;
+         }
+ 
+         if (matchzyTeam1.coach.Contains(player!) || matchzyTeam2.coach.Contains(player!))
+         {
+-            ReplyToUserCommand(player, "You are already coaching a team!");
++            ReplyToUserCommand(player, "Tu es déjà coach d'une équipe.");
+             return;
+         }
+ 
+@@ -70,8 +70,8 @@ public partial class MatchZy
+         matchZyCoachTeam.coach.Add(player!);
+         player!.Clan = $"[{matchZyCoachTeam.teamName} COACH]";
+         if (player.InGameMoneyServices != null) player.InGameMoneyServices.Account = 0;
+-        ReplyToUserCommand(player, $"You are now coaching {matchZyCoachTeam.teamName}! Use .uncoach to stop coaching");
+-        PrintToAllChat($"{ChatColors.Green}{player.PlayerName}{ChatColors.Default} is now coaching {ChatColors.Green}{matchZyCoachTeam.teamName}{ChatColors.Default}!");
++        ReplyToUserCommand(player, $"Tu es maintenant coach de {matchZyCoachTeam.teamName}. Tape .uncoach pour arrêter.");
++        PrintToAllChat($"{ChatColors.Green}{player.PlayerName}{ChatColors.Default} est maintenant coach de {ChatColors.Green}{matchZyCoachTeam.teamName}{ChatColors.Default}.");
+     }
+ 
+     public void HandleCoaches()
 diff --git a/ConfigConvars.cs b/ConfigConvars.cs
 index a1272b3..47172bd 100644
 --- a/ConfigConvars.cs
@@ -148,6 +207,21 @@ index 0ae332a..066060b 100644
                      //Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}Admin{ChatColors.Default} has started the game!");
                      PrintToAllChat(Localizer["matchzy.cc.gamestarted"]);
                      HandleMatchStart();
+diff --git a/DamageInfo.cs b/DamageInfo.cs
+index bdbd3bd..d9c6378 100644
+--- a/DamageInfo.cs
++++ b/DamageInfo.cs
+@@ -103,8 +103,8 @@ namespace MatchZy
+                             int targetHP = targetController.PlayerPawn.Value.Health < 0 ? 0 : targetController.PlayerPawn.Value.Health;
+                             string targetName = targetController.PlayerName;
+ 
+-                            PrintToPlayerChat(attackerController, $"{ChatColors.Green}To: [{damageGiven} / {hitsGiven} hits] From: [{damageTaken} / {hitsTaken} hits] - {targetName} - ({targetHP} hp){ChatColors.Default}");
+-                            PrintToPlayerChat(targetController, $"{ChatColors.Green}To: [{damageTaken} / {hitsTaken} hits] From: [{damageGiven} / {hitsGiven} hits] - {attackerName} - ({attackerHP} hp){ChatColors.Default}");
++                            PrintToPlayerChat(attackerController, $"{ChatColors.Green}Donné : [{damageGiven} / {hitsGiven} touches] Reçu : [{damageTaken} / {hitsTaken} touches] - {targetName} - ({targetHP} PV){ChatColors.Default}");
++                            PrintToPlayerChat(targetController, $"{ChatColors.Green}Donné : [{damageTaken} / {hitsTaken} touches] Reçu : [{damageGiven} / {hitsGiven} touches] - {attackerName} - ({attackerHP} PV){ChatColors.Default}");
+                         }
+ 
+                         // Mark this pair as processed to avoid duplicates.
 diff --git a/Deathmatch.cs b/Deathmatch.cs
 new file mode 100644
 index 0000000..cab0436
@@ -210,6 +284,19 @@ index 0000000..cab0436
 +        }
 +    }
 +}
+diff --git a/EventHandlers.cs b/EventHandlers.cs
+index 03bfa76..81c3345 100644
+--- a/EventHandlers.cs
++++ b/EventHandlers.cs
+@@ -29,7 +29,7 @@ public partial class MatchZy
+                     if (team == CsTeam.None)
+                     {
+                         Log($"[EventPlayerConnectFull] KICKING PLAYER STEAMID: {steamId}, Name: {player.PlayerName} (NOT ALLOWED!)");
+-                        PrintToAllChat($"Kicking player {player.PlayerName} - Not a player in this game.");
++                        PrintToAllChat($"{player.PlayerName} expulsé : il ne joue pas dans ce match.");
+                         KickPlayer(player);
+                         return HookResult.Continue;
+                     }
 diff --git a/Events.cs b/Events.cs
 index ee2ea52..67bf04b 100644
 --- a/Events.cs
@@ -365,8 +452,56 @@ index 0000000..8bf1839
 +        };
 +    }
 +}
+diff --git a/FrenchLocalizer.cs b/FrenchLocalizer.cs
+new file mode 100644
+index 0000000..91ecf1c
+--- /dev/null
++++ b/FrenchLocalizer.cs
+@@ -0,0 +1,42 @@
++using System.Globalization;
++using Microsoft.Extensions.Localization;
++
++namespace MatchZy
++{
++    // TTC: every MatchZy message in French (lang/fr.json), whatever the server language or the player's game language.
++    // CounterStrikeSharp picks the language from the current culture (the server's, or the player's during a command):
++    // the culture is set to French just for the lookup.
++    public class FrenchLocalizer : IStringLocalizer
++    {
++        private static readonly CultureInfo French = new("fr");
++        private readonly IStringLocalizer inner;
++
++        public FrenchLocalizer(IStringLocalizer inner) { this.inner = inner; }
++
++        private static T InFrench<T>(Func<T> lookup)
++        {
++            CultureInfo ui = CultureInfo.CurrentUICulture, culture = CultureInfo.CurrentCulture;
++            try
++            {
++                CultureInfo.CurrentUICulture = French;
++                CultureInfo.CurrentCulture = French;
++                return lookup();
++            }
++            finally
++            {
++                CultureInfo.CurrentUICulture = ui;
++                CultureInfo.CurrentCulture = culture;
++            }
++        }
++
++        public LocalizedString this[string name] => InFrench(() => inner[name]);
++        public LocalizedString this[string name, params object[] arguments] => InFrench(() => inner[name, arguments]);
++        public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures) => InFrench(() => inner.GetAllStrings(includeParentCultures).ToList());
++    }
++
++    public partial class MatchZy
++    {
++        private FrenchLocalizer? frenchLocalizer;
++        public new IStringLocalizer Localizer => frenchLocalizer ??= new FrenchLocalizer(base.Localizer);
++    }
++}
 diff --git a/MapVeto.cs b/MapVeto.cs
-index f133c13..13d7bd8 100644
+index f133c13..18e1e16 100644
 --- a/MapVeto.cs
 +++ b/MapVeto.cs
 @@ -35,12 +35,13 @@ namespace MatchZy
@@ -387,7 +522,7 @@ index f133c13..13d7bd8 100644
              readyAvailable = false;
              isWarmup = false;
              KillPhaseTimers();
-@@ -60,19 +61,25 @@ namespace MatchZy
+@@ -60,24 +61,30 @@ namespace MatchZy
                  warningsPrinted = 0;
                  int team1Captain = EnsureVetoCaptain("team1");
                  int team2Captain = EnsureVetoCaptain("team2");
@@ -416,6 +551,12 @@ index f133c13..13d7bd8 100644
                  return;
              }
              warningsPrinted++;
+             int secondsRemaining = vetoCountdownTime - warningsPrinted + 1;
+-            Server.PrintToChatAll($"{chatPrefix} Map selection commencing in {secondsRemaining}");
++            Server.PrintToChatAll($"{chatPrefix} Le veto commence dans {secondsRemaining}");
+         }
+ 
+         public void HandleVetoStep()
 @@ -104,9 +111,20 @@ namespace MatchZy
                  {
                      // Only 1 map left in the pool, add it by deduction and determine knife logic.
@@ -427,7 +568,7 @@ index f133c13..13d7bd8 100644
 -                    FinishVeto();
 +                    if (matchConfig.MatchSideType == "standard" && lastBanTeam != CsTeam.None)
 +                    {
-+                        Server.PrintToChatAll($"{chatPrefix} Map {matchConfig.Maplist.Count} (decider): {ChatColors.Green}{mapName}{ChatColors.Default}");
++                        Server.PrintToChatAll($"{chatPrefix} Map {matchConfig.Maplist.Count} (décisive) : {ChatColors.Green}{mapName}{ChatColors.Default}");
 +                        lastVetoTeam = lastBanTeam;
 +                        HandleVetoStep(); // Side pending: prompts the other team for .ct / .t, then finishes the veto.
 +                    }
@@ -487,6 +628,42 @@ index f133c13..13d7bd8 100644
          }
  
          [ConsoleCommand("css_pick", "Picks map")]
+@@ -206,7 +220,7 @@ namespace MatchZy
+             if (player.UserId != EnsureVetoCaptain(currentTeamToBan)) return;
+ 
+             if (!BanMap(map, GetTeamSideNumber(currentTeamToBan))) {
+-                PrintToPlayerChat(player, $"{map} is not a valid map.");
++                PrintToPlayerChat(player, $"{map} n'est pas une map valide.");
+             } else {
+                 HandleVetoStep();
+             }
+@@ -235,7 +249,7 @@ namespace MatchZy
+             if (player.UserId != EnsureVetoCaptain(currentTeamToPick)) return;
+ 
+             if (!PickMap(map, GetTeamSideNumber(currentTeamToPick))) {
+-                PrintToPlayerChat(player, $"{map} is not a valid map.");
++                PrintToPlayerChat(player, $"{map} n'est pas une map valide.");
+             } else {
+                 HandleVetoStep();
+             }
+@@ -251,7 +265,7 @@ namespace MatchZy
+ 
+             if (team != 0) {
+                 matchzyTeam = (team == 2) ? reverseTeamSides["TERRORIST"] : reverseTeamSides["CT"];
+-                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} picked {ChatColors.Green}{mapRemovedName}{ChatColors.Default} as map {matchConfig.Maplist.Count + 1}");
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} choisit {ChatColors.Green}{mapRemovedName}{ChatColors.Default} (map {matchConfig.Maplist.Count + 1})");
+             }
+ 
+             matchConfig.Maplist.Add(mapRemovedName);
+@@ -283,7 +297,7 @@ namespace MatchZy
+ 
+             if (team != 0) {
+                 matchzyTeam = (team == 2) ? reverseTeamSides["TERRORIST"] : reverseTeamSides["CT"];
+-                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} banned {ChatColors.LightRed}{mapRemovedName}{ChatColors.Default}");
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} bannit {ChatColors.LightRed}{mapRemovedName}{ChatColors.Default}");
+             }
+ 
+             var mapMapVetoedEvent = new MatchZyMapVetoedEvent
 @@ -305,10 +319,10 @@ namespace MatchZy
          public void AbortVeto()
          {
@@ -500,15 +677,26 @@ index f133c13..13d7bd8 100644
              if (isPaused)
              {
                  UnpauseMatch();
-@@ -327,6 +341,7 @@ namespace MatchZy
+@@ -327,7 +341,8 @@ namespace MatchZy
  
          public void FinishVeto() 
          {
+-            Server.PrintToChatAll($"{chatPrefix} The maps have been decided:");
 +            StopVetoFreeze();
-             Server.PrintToChatAll($"{chatPrefix} The maps have been decided:");
++            Server.PrintToChatAll($"{chatPrefix} Les maps sont choisies :");
              matchConfig.MapsLeftInVetoPool.Clear();
  
-@@ -383,17 +398,38 @@ namespace MatchZy
+             if (isPaused) {
+@@ -338,7 +353,7 @@ namespace MatchZy
+             int mapNumber = matchConfig.CurrentMapNumber;
+ 
+             for (int i = mapNumber; i < matchConfig.Maplist.Count; i++) {
+-                Server.PrintToChatAll($"{chatPrefix} Map {i + 1 - mapNumber}: {matchConfig.Maplist[i]}.");
++                Server.PrintToChatAll($"{chatPrefix} Map {i + 1 - mapNumber} : {matchConfig.Maplist[i]}");
+             }
+ 
+             string currentMapName = Server.MapName;
+@@ -383,23 +398,44 @@ namespace MatchZy
                  if (!playerData[key].IsValid || playerData[key].IsBot) continue;
                  if (playerData[key].TeamNum == teamSide) return key;
              }
@@ -548,6 +736,13 @@ index f133c13..13d7bd8 100644
  
              int newCaptain = GetTeamCaptain(team);
              vetoCaptains[team] = newCaptain;
+             if (newCaptain != -1)
+             {
+-                Server.PrintToChatAll($"{chatPrefix} New captain for {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default}: {ChatColors.Green}{playerData[newCaptain].PlayerName}{ChatColors.Default}");
++                Server.PrintToChatAll($"{chatPrefix} Nouveau capitaine pour {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} : {ChatColors.Green}{playerData[newCaptain].PlayerName}{ChatColors.Default}");
+             }
+             return newCaptain;
+         }
 @@ -519,17 +555,15 @@ namespace MatchZy
              Team matchzyTeam = (team == CsTeam.CounterTerrorist) ? reverseTeamSides["CT"] : reverseTeamSides["TERRORIST"];
              string teamString = (matchzyTeam == matchzyTeam1) ? "team1" : "team2";
@@ -568,8 +763,17 @@ index f133c13..13d7bd8 100644
          }
  
          public bool ValidateMapBanLogic() 
+@@ -596,7 +630,7 @@ namespace MatchZy
+ 
+             Team matchzyTeam = (team == "team1") ? matchzyTeam1 : matchzyTeam2;
+ 
+-            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} elected to start as {ChatColors.Green}{sideFormatted}{ChatColors.Default} on {ChatColors.Green}{mapName}{ChatColors.Default}.");
++            Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam.teamName}{ChatColors.Default} commence en {ChatColors.Green}{sideFormatted}{ChatColors.Default} sur {ChatColors.Green}{mapName}{ChatColors.Default}.");
+ 
+             var sidePickedEvent = new MatchZySidePickedEvent
+             {
 diff --git a/MatchManagement.cs b/MatchManagement.cs
-index 6cdf6f7..49ef695 100644
+index 6cdf6f7..3bcab1d 100644
 --- a/MatchManagement.cs
 +++ b/MatchManagement.cs
 @@ -35,12 +35,13 @@ namespace MatchZy
@@ -606,6 +810,20 @@ index 6cdf6f7..49ef695 100644
              return true;
          }
  
+@@ -714,11 +719,11 @@ namespace MatchZy
+             }
+             else if (winner == null)
+             {
+-                PrintToAllChat($"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} and {ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default} have tied the match");
++                PrintToAllChat($"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} et {ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default} font match nul");
+             }
+             else
+             {
+-                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{winnerName}{ChatColors.Default} has won the match");
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{winnerName}{ChatColors.Default} gagne le match");
+             }
+ 
+             var seriesResultEvent = new MatchZySeriesResultEvent()
 @@ -728,7 +733,11 @@ namespace MatchZy
                  Team1SeriesScore = team1Score,
                  Team2SeriesScore = team2Score,
@@ -633,7 +851,7 @@ index 6cdf6f7..49ef695 100644
          }
  
 diff --git a/MatchZy.cs b/MatchZy.cs
-index 01318b4..41df255 100644
+index 01318b4..83b8dfd 100644
 --- a/MatchZy.cs
 +++ b/MatchZy.cs
 @@ -168,6 +168,8 @@ namespace MatchZy
@@ -684,6 +902,15 @@ index 01318b4..41df255 100644
                  }
                  if (commandName == ".rcon")
                  {
+@@ -553,7 +549,7 @@ namespace MatchZy
+                     {
+                         Log($"[RCON] {player.PlayerName} ({player.SteamID}) executed: {MatchZySecurity.RedactConsoleCommand(messageCommandArg)}");
+                         Server.ExecuteCommand(messageCommandArg);
+-                        ReplyToUserCommand(player, "Command sent successfully!");
++                        ReplyToUserCommand(player, "Commande envoyée.");
+                     }
+                     else
+                     {
 diff --git a/MatchZySecurity.cs b/MatchZySecurity.cs
 index 33fcea6..fea487e 100644
 --- a/MatchZySecurity.cs
@@ -697,6 +924,19 @@ index 33fcea6..fea487e 100644
              "matchzy_max_tech_pauses", "get5_max_tech_pauses", "matchzy_tech_pause_time", "get5_tech_pause_time", "get5_allow_technical_pause",
          };
  
+diff --git a/PlayerPracticeTimer.cs b/PlayerPracticeTimer.cs
+index 14ecef6..03ab3ad 100644
+--- a/PlayerPracticeTimer.cs
++++ b/PlayerPracticeTimer.cs
+@@ -24,7 +24,7 @@ public class PlayerPracticeTimer
+ 
+     public void DisplayTimerCenter(CCSPlayerController player)
+     {
+-        player.PrintToCenter($"Timer: {GetTimerResult()}s");
++        player.PrintToCenter($"Chrono : {GetTimerResult()} s");
+     }
+ 
+     public double GetTimerResult()
 diff --git a/PluginSettings.cs b/PluginSettings.cs
 index edce4e8..2d027b4 100644
 --- a/PluginSettings.cs
@@ -710,10 +950,52 @@ index edce4e8..2d027b4 100644
                  ["matchzy_max_saved_last_grenades"] = Int(() => maxLastGrenadesSavedLimit, v => maxLastGrenadesSavedLimit = v),
                  ["matchzy_remote_backup_url"] = Url(() => backupUploadURL, v => backupUploadURL = v),
 diff --git a/PracticeMode.cs b/PracticeMode.cs
-index 464677c..99af926 100644
+index 464677c..3afe632 100644
 --- a/PracticeMode.cs
 +++ b/PracticeMode.cs
-@@ -1322,6 +1322,12 @@ namespace MatchZy
+@@ -182,15 +182,15 @@ namespace MatchZy
+             }
+             ExecOverrideCfg(practiceCfgPath);
+             GetSpawns();
+-            PrintToAllChat($"Practice mode loaded!");
+-            Server.PrintToChatAll($" {ChatColors.Green}Spawns: {ChatColors.Default}.spawn, .ctspawn, .tspawn, .bestspawn, .worstspawn");
+-            Server.PrintToChatAll($" {ChatColors.Green}Bots: {ChatColors.Default}.bot, .nobots, .crouchbot, .boost, .crouchboost");
+-            Server.PrintToChatAll($" {ChatColors.Green}Nades: {ChatColors.Default}.loadnade, .savenade, .importnade, .listnades");
+-            Server.PrintToChatAll($" {ChatColors.Green}Nade Throw: {ChatColors.Default}.rethrow, .throwindex <index>, .lastindex, .delay <number>");
+-            Server.PrintToChatAll($" {ChatColors.Green}Utility & Toggles: {ChatColors.Default}.clear, .fastforward, .last, .back, .solid, .impacts, .traj");
++            PrintToAllChat($"Mode entraînement activé !");
++            Server.PrintToChatAll($" {ChatColors.Green}Spawns : {ChatColors.Default}.spawn, .ctspawn, .tspawn, .bestspawn, .worstspawn");
++            Server.PrintToChatAll($" {ChatColors.Green}Bots : {ChatColors.Default}.bot, .nobots, .crouchbot, .boost, .crouchboost");
++            Server.PrintToChatAll($" {ChatColors.Green}Grenades : {ChatColors.Default}.loadnade, .savenade, .importnade, .listnades");
++            Server.PrintToChatAll($" {ChatColors.Green}Relancer : {ChatColors.Default}.rethrow, .throwindex <index>, .lastindex, .delay <number>");
++            Server.PrintToChatAll($" {ChatColors.Green}Outils : {ChatColors.Default}.clear, .fastforward, .last, .back, .solid, .impacts, .traj");
+             // On new line to prevent text cutting off
+-            Server.PrintToChatAll($" {ChatColors.Green}Utility & Toggles: {ChatColors.Default}.savepos, .loadpos");
+-            Server.PrintToChatAll($" {ChatColors.Green}Sides & Others: {ChatColors.Default}.ct, .t, .spec, .fas, .god, .dryrun, .break, .exitprac");
++            Server.PrintToChatAll($" {ChatColors.Green}Outils : {ChatColors.Default}.savepos, .loadpos");
++            Server.PrintToChatAll($" {ChatColors.Green}Côtés et autres : {ChatColors.Default}.ct, .t, .spec, .fas, .god, .dryrun, .break, .exitprac");
+         }
+ 
+         public void GetSpawns()
+@@ -566,7 +566,7 @@ namespace MatchZy
+                 var savedNadesDict = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, Dictionary<string, string>>>>(existingJson)
+                                     ?? new Dictionary<string, Dictionary<string, Dictionary<string, string>>>();
+ 
+-                ReplyToUserCommand(player, $"\x0D-----All Saved Lineups for \x06{Server.MapName}\x0D-----");
++                ReplyToUserCommand(player, $"\x0D-----Lineups enregistrés pour \x06{Server.MapName}\x0D-----");
+ 
+                 // List lineups for the specified player
+                 ListLineups(player, "default", Server.MapName, savedNadesDict, nadeFilter);
+@@ -577,7 +577,7 @@ namespace MatchZy
+             catch (JsonException ex)
+             {
+                 Log($"Error handling JSON: {ex.Message}");
+-                ReplyToUserCommand(player, $"Error handling JSON. Please check the server logs.");
++                ReplyToUserCommand(player, $"Erreur de lecture du JSON : voir les logs du serveur.");
+             }
+         }
+ 
+@@ -1322,11 +1322,17 @@ namespace MatchZy
          [ConsoleCommand("css_ff", "Fast forwards the timescale to 20 seconds")]
          public void OnFFCommand(CCSPlayerController? player, CommandInfo? command)
          {
@@ -726,6 +1008,81 @@ index 464677c..99af926 100644
              if (!isPractice || player == null) return;
              if (fastForwardTimer != null)
              {
+                 // A second .ff would save the frozen move types of the first one and never unfreeze the players.
+-                PrintToPlayerChat(player, "Already fastforwarding!");
++                PrintToPlayerChat(player, "Avance rapide déjà en cours.");
+                 return;
+             }
+ 
+@@ -1338,7 +1344,7 @@ namespace MatchZy
+                 playerData[key].PlayerPawn.Value!.MoveType = MoveType_t.MOVETYPE_NONE;
+             }
+ 
+-            Server.PrintToChatAll($"{chatPrefix} Fastforwarding 20 seconds!");
++            Server.PrintToChatAll($"{chatPrefix} Avance rapide de 20 secondes !");
+             Server.ExecuteCommand("host_timescale 10");
+             fastForwardTimer = AddTimer(20.0f, ResetFastForward);
+ 
+@@ -1407,10 +1413,10 @@ namespace MatchZy
+             if (noFlashList.Contains(userId))
+             {
+                 noFlashList.Remove(userId);
+-                ReplyToUserCommand(player, "Disabled noflash.");
++                ReplyToUserCommand(player, "Noflash désactivé.");
+             } else {
+                 noFlashList.Add(userId);
+-                ReplyToUserCommand(player, "Enabled noflash. Use .noflash again to disable.");
++                ReplyToUserCommand(player, "Noflash activé. Retape .noflash pour le couper.");
+                 Server.NextFrame(() => KillFlashEffect(player));
+             }
+ 
+@@ -1895,8 +1901,8 @@ namespace MatchZy
+             {
+                 playerTimers[userId].KillTimer();
+                 double timerResult = playerTimers[userId].GetTimerResult();
+-                player.PrintToCenter($"Timer: {timerResult}s");
+-                PrintToPlayerChat(player, $"Timer stopped! Result: {timerResult}s");
++                player.PrintToCenter($"Chrono : {timerResult} s");
++                PrintToPlayerChat(player, $"Chrono arrêté : {timerResult} s");
+                 playerTimers.Remove(userId);
+             }
+             else
+@@ -1906,7 +1912,7 @@ namespace MatchZy
+                     StartTime = DateTime.Now,
+                     Timer = AddTimer(0.1f, () => DisplayPracticeTimerCenter(userId), TimerFlags.REPEAT)
+                 };
+-                PrintToPlayerChat(player, $"Timer started! User !timer to stop it.");
++                PrintToPlayerChat(player, $"Chrono lancé ! Retape .timer pour l'arrêter.");
+             }
+         }
+ 
+@@ -1967,7 +1973,7 @@ namespace MatchZy
+ 
+             ConVar.Find("mp_solid_teammates")!.SetValue(newSolidValue);
+ 
+-            PrintToAllChat($"mp_solid_teammates is now set to {newSolidValue}");
++            PrintToAllChat($"mp_solid_teammates vaut maintenant {newSolidValue}");
+         }
+ 
+         [ConsoleCommand("css_impacts", "Toggles sv_showimpacts in practice mode")]
+@@ -1981,7 +1987,7 @@ namespace MatchZy
+ 
+             Server.ExecuteCommand($"sv_showimpacts {newImpactValue}");
+ 
+-            PrintToAllChat($"sv_showimpacts is now set to {newImpactValue}");
++            PrintToAllChat($"sv_showimpacts vaut maintenant {newImpactValue}");
+         }
+ 
+         [ConsoleCommand("css_traj", "Toggles sv_grenade_trajectory_prac_pipreview in practice mode")]
+@@ -1994,7 +2000,7 @@ namespace MatchZy
+ 
+             Server.ExecuteCommand($"sv_grenade_trajectory_prac_pipreview {!trajValue}");
+ 
+-            PrintToAllChat($"sv_grenade_trajectory_prac_pipreview is now set to {!trajValue}");
++            PrintToAllChat($"sv_grenade_trajectory_prac_pipreview vaut maintenant {!trajValue}");
+         }
+ 
+         [ConsoleCommand("css_bestspawn", "Teleports you to your team's closest spawn from your current position")]
 diff --git a/ReadySystem.cs b/ReadySystem.cs
 index 8fc84d0..1c70bd5 100644
 --- a/ReadySystem.cs
@@ -755,8 +1112,121 @@ index 200c90a..1517de9 100644
              joinStartSecondsLeft = secondsLeft;
              switch (step)
              {
+diff --git a/Teams.cs b/Teams.cs
+index 3aace62..685e404 100644
+--- a/Teams.cs
++++ b/Teams.cs
+@@ -45,7 +45,7 @@ namespace MatchZy
+         {
+             if (player == null || !player.PlayerPawn.IsValid) return;
+             if (isPractice) {
+-                ReplyToUserCommand(player, "Uncoach command can only be used in match mode!");
++                ReplyToUserCommand(player, "La commande .uncoach ne marche qu'en mode match.");
+                 return;
+             }
+ 
+@@ -60,13 +60,13 @@ namespace MatchZy
+                 SetPlayerVisible(player);
+             }
+             else {
+-                ReplyToUserCommand(player, "You are not coaching any team!");
++                ReplyToUserCommand(player, "Tu n'es coach d'aucune équipe.");
+                 return;
+             }
+ 
+             if (player.InGameMoneyServices != null) player.InGameMoneyServices.Account = 0;
+ 
+-            ReplyToUserCommand(player, "You are now not coaching any team!");
++            ReplyToUserCommand(player, "Tu n'es plus coach.");
+         }
+ 
+         [ConsoleCommand("matchzy_addplayer", "Adds player to the provided team")]
+@@ -75,17 +75,17 @@ namespace MatchZy
+         {
+             if (player != null || command == null) return;
+             if (!isMatchSetup) {
+-                command.ReplyToCommand("No match is setup!");
++                command.ReplyToCommand("Aucun match chargé.");
+                 return;
+             }
+             if (IsHalfTimePhase())
+             {
+-                command.ReplyToCommand("Cannot add players during halftime. Please wait until the next round starts.");
++                command.ReplyToCommand("Impossible d'ajouter un joueur pendant la mi-temps : attends le prochain round.");
+                 return;
+             }
+             if (command.ArgCount < 3)
+             {
+-                command.ReplyToCommand("Usage: matchzy_addplayer <steam64> <team> \"<name>\"");
++                command.ReplyToCommand("Utilisation : matchzy_addplayer <steam64> <team1|team2|spec> \"<nom>\"");
+                 return; 
+             }
+ 
+@@ -104,15 +104,15 @@ namespace MatchZy
+                 success = AddPlayerToTeam(playerSteamId, playerName, matchConfig.Spectators);
+             } else 
+             {
+-                command.ReplyToCommand("Unknown team: must be one of team1, team2, spec");
++                command.ReplyToCommand("Équipe inconnue : team1, team2 ou spec.");
+                 return; 
+             }
+             if (!success)
+             {
+-                command.ReplyToCommand($"Failed to add player {playerName} to {playerTeam}. They may already be on a team or you provided an invalid Steam ID.");
++                command.ReplyToCommand($"Impossible d'ajouter {playerName} à {playerTeam} : il est peut-être déjà dans une équipe, ou le Steam ID est invalide.");
+                 return;
+             }
+-            command.ReplyToCommand($"Player {playerName} added to {playerTeam} successfully!");
++            command.ReplyToCommand($"{playerName} ajouté à {playerTeam}.");
+         }
+ 
+         [ConsoleCommand("matchzy_removeplayer", "Removes the player from all the teams")]
+@@ -122,12 +122,12 @@ namespace MatchZy
+         {
+             if (player != null || command == null) return;
+             if (!isMatchSetup) {
+-                command.ReplyToCommand("No match is setup!");
++                command.ReplyToCommand("Aucun match chargé.");
+                 return;
+             }
+             if (IsHalfTimePhase())
+             {
+-                command.ReplyToCommand("Cannot remove players during halftime. Please wait until the next round starts.");
++                command.ReplyToCommand("Impossible de retirer un joueur pendant la mi-temps : attends le prochain round.");
+                 return;
+             }
+ 
+@@ -135,24 +135,24 @@ namespace MatchZy
+ 
+             if (!ulong.TryParse(arg, out ulong steamId))
+             {
+-                command.ReplyToCommand($"Invalid Steam64");
++                command.ReplyToCommand($"Steam64 invalide");
+             }
+ 
+             bool success = RemovePlayerFromTeam(steamId.ToString());
+             if (success)
+             {
+-                command.ReplyToCommand($"Successfully removed player {steamId}");
++                command.ReplyToCommand($"Joueur {steamId} retiré.");
+                 CCSPlayerController? removedPlayer = Utilities.GetPlayerFromSteamId(steamId);
+                 if (IsPlayerValid(removedPlayer))
+                 {
+                     Log($"Kicking player {removedPlayer!.PlayerName} - Not a player in this game (removed).");
+-                    PrintToAllChat($"Kicking player {removedPlayer!.PlayerName} - Not a player in this game.");
++                    PrintToAllChat($"{removedPlayer!.PlayerName} expulsé : il ne joue pas dans ce match.");
+                     KickPlayer(removedPlayer);
+                 }
+             }
+             else
+             {
+-                command.ReplyToCommand($"Player {steamId} not found in any team or the Steam ID was invalid.");
++                command.ReplyToCommand($"Joueur {steamId} introuvable dans les équipes, ou Steam ID invalide.");
+             }
+         }
+ 
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..1740dc9 100644
+index f2f1297..336fe3a 100644
 --- a/Utility.cs
 +++ b/Utility.cs
 @@ -154,6 +154,9 @@ namespace MatchZy
@@ -769,6 +1239,19 @@ index f2f1297..1740dc9 100644
              if (IsJoinReadyMode())
              {
                  // Join mode: nobody needs to type .ready; say how many players each team still needs (or that it is starting).
+@@ -335,9 +338,9 @@ namespace MatchZy
+                 ExecOverrideCfg(knifeCfgPath);
+             }
+ 
+-            PrintToAllChat($"{ChatColors.Olive}KNIFE!");
+-            PrintToAllChat($"{ChatColors.Lime}KNIFE!");
+-            PrintToAllChat($"{ChatColors.Green}KNIFE!");
++            PrintToAllChat($"{ChatColors.Olive}COUTEAU !");
++            PrintToAllChat($"{ChatColors.Lime}COUTEAU !");
++            PrintToAllChat($"{ChatColors.Green}COUTEAU !");
+         }
+ 
+         private void SendSideSelectionMessage()
 @@ -387,6 +390,8 @@ namespace MatchZy
          {
              SetupLiveFlagsAndCfg();
@@ -778,6 +1261,28 @@ index f2f1297..1740dc9 100644
  
              // Storing 0-0 score backup file as lastBackupFileName, so that .stop functions properly in first round.
              lastBackupFileName = $"matchzy_{liveMatchId}_{matchConfig.CurrentMapNumber}_round00.txt";
+@@ -395,9 +400,9 @@ namespace MatchZy
+             // This is to reload the map once it is over so that all flags are reset accordingly
+             Server.ExecuteCommand("mp_match_end_restart true");
+ 
+-            PrintToAllChat($"{ChatColors.Olive}LIVE!");
+-            PrintToAllChat($"{ChatColors.Lime}LIVE!");
+-            PrintToAllChat($"{ChatColors.Green}LIVE!");
++            PrintToAllChat($"{ChatColors.Olive}C'EST PARTI !");
++            PrintToAllChat($"{ChatColors.Lime}C'EST PARTI !");
++            PrintToAllChat($"{ChatColors.Green}C'EST PARTI !");
+ 
+             var goingLiveEvent = new GoingLiveEvent
+             {
+@@ -719,7 +724,7 @@ namespace MatchZy
+             }
+             else
+             {
+-                ReplyToUserCommand(player, $"Invalid map name!");
++                ReplyToUserCommand(player, $"Nom de map invalide.");
+             }
+         }
+ 
 @@ -760,6 +765,8 @@ namespace MatchZy
          private void CheckLiveRequired(bool fromJoinCountdown = false)
          {
@@ -787,10 +1292,46 @@ index f2f1297..1740dc9 100644
              if (IsJoinReadyMode() && !fromJoinCountdown) return;
  
              // Todo: Implement a same ready system for both pug and match
-@@ -1401,6 +1408,13 @@ namespace MatchZy
+@@ -971,17 +978,17 @@ namespace MatchZy
+             }
+             if (matchzyTeam1.seriesScore > matchzyTeam2.seriesScore)
+             {
+-                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} is winning the series {ChatColors.Green}{matchzyTeam1.seriesScore}-{matchzyTeam2.seriesScore}{ChatColors.Default}");
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} mène la série {ChatColors.Green}{matchzyTeam1.seriesScore}-{matchzyTeam2.seriesScore}{ChatColors.Default}");
+ 
+             }
+             else if (matchzyTeam2.seriesScore > matchzyTeam1.seriesScore)
+             {
+-                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default} is winning the series {ChatColors.Green}{matchzyTeam2.seriesScore}-{matchzyTeam1.seriesScore}{ChatColors.Default}");
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{matchzyTeam2.teamName}{ChatColors.Default} mène la série {ChatColors.Green}{matchzyTeam2.seriesScore}-{matchzyTeam1.seriesScore}{ChatColors.Default}");
+ 
+             }
+             else
+             {
+-                Server.PrintToChatAll($"{chatPrefix} The series is tied at {ChatColors.Green}{matchzyTeam1.seriesScore}-{matchzyTeam2.seriesScore}{ChatColors.Default}");
++                Server.PrintToChatAll($"{chatPrefix} Égalité dans la série : {ChatColors.Green}{matchzyTeam1.seriesScore}-{matchzyTeam2.seriesScore}{ChatColors.Default}");
+             }
+             matchConfig.CurrentMapNumber += 1;
+             string nextMap = matchConfig.Maplist[matchConfig.CurrentMapNumber];
+@@ -1171,11 +1178,11 @@ namespace MatchZy
+                     // One of the team did not use .stop command hence display the proper message after the round has ended.
+                     if (stopData["ct"] && !stopData["t"])
+                     {
+-                        Server.PrintToChatAll($"{chatPrefix} The round restore request by {ChatColors.Green}{reverseTeamSides["CT"].teamName}{ChatColors.Default} was cancelled as the round ended");
++                        Server.PrintToChatAll($"{chatPrefix} La demande de retour au début du round de {ChatColors.Green}{reverseTeamSides["CT"].teamName}{ChatColors.Default} est annulée : le round est fini");
+                     }
+                     else if (!stopData["ct"] && stopData["t"])
+                     {
+-                        Server.PrintToChatAll($"{chatPrefix} The round restore request by {ChatColors.Green}{reverseTeamSides["TERRORIST"].teamName}{ChatColors.Default} was cancelled as the round ended");
++                        Server.PrintToChatAll($"{chatPrefix} La demande de retour au début du round de {ChatColors.Green}{reverseTeamSides["TERRORIST"].teamName}{ChatColors.Default} est annulée : le round est fini");
+                     }
+ 
+                     // Invalidate .stop requests after a round is completed.
+@@ -1401,7 +1408,14 @@ namespace MatchZy
              if (matchStarted || (!isPractice && !isSleep)) return;
              EndPracticeMode();
              ResetMatch();
+-            Server.PrintToChatAll($"{chatPrefix} Match mode loaded!");
 +            // TTC: without a loaded match the server goes back to the deathmatch (matchzy_autostart_mode 3), e.g. after .exitprac.
 +            if (autoStartMode == 3 && !isMatchSetup)
 +            {
@@ -798,10 +1339,71 @@ index f2f1297..1740dc9 100644
 +                StartDeathmatchMode(1);
 +                return;
 +            }
-             Server.PrintToChatAll($"{chatPrefix} Match mode loaded!");
++            Server.PrintToChatAll($"{chatPrefix} Mode match activé.");
          }
  
-@@ -1942,6 +1956,10 @@ namespace MatchZy
+         // Seconds until the mp_restartgame run by ExecLiveCFG restarts the game.
+@@ -1487,38 +1501,39 @@ namespace MatchZy
+             return message;
+         }
+ 
++        // TTC: .help in French, only the commands that exist on the TTC server; the admin commands for admins only.
+         private void SendAvailableCommandsMessage(CCSPlayerController? player)
+         {
+             if (!IsPlayerValid(player)) return;
++            var p = player!;
++            void Line(string title, string text) => p.PrintToChat($" {ChatColors.Green}{title} : {ChatColors.Default}{text}");
+ 
+-            ReplyToUserCommand(player, "Available commands:");
+-
++            PrintToPlayerChat(p, "Commandes disponibles :");
+             if (isPractice)
+             {
+-                player!.PrintToChat($" {ChatColors.Green}Spawns: {ChatColors.Default}.spawn, .ctspawn, .tspawn, .bestspawn, .worstspawn");
+-                player.PrintToChat($" {ChatColors.Green}Bots: {ChatColors.Default}.bot, .nobots, .crouchbot, .boost, .crouchboost");
+-                player.PrintToChat($" {ChatColors.Green}Nades: {ChatColors.Default}.loadnade, .savenade, .importnade, .listnades");
+-                player.PrintToChat($" {ChatColors.Green}Nade Throw: {ChatColors.Default}.rethrow, .throwindex <index>, .lastindex, .delay <number>");
+-                player.PrintToChat($" {ChatColors.Green}Utility & Toggles: {ChatColors.Default}.clear, .fastforward, .last, .back, .solid, .impacts, .traj");
+-                player.PrintToChat($" {ChatColors.Green}Utility & Toggles: {ChatColors.Default}.savepos, .loadpos");
+-                player.PrintToChat($" {ChatColors.Green}Sides & Others: {ChatColors.Default}.ct, .t, .spec, .fas, .god, .dryrun, .break, .exitprac");
+-                return;
++                Line("Spawns", ".spawn, .ctspawn, .tspawn, .bestspawn, .worstspawn");
++                Line("Bots", ".bot, .nobots, .crouchbot, .boost, .crouchboost");
++                Line("Grenades", ".loadnade, .savenade, .importnade, .listnades");
++                Line("Relancer", ".rethrow, .throwindex <n>, .lastindex, .delay <n>");
++                Line("Outils", ".clear, .fastforward, .last, .back, .solid, .impacts, .traj, .savepos, .loadpos, .timer, .noflash");
++                Line("Côtés et autres", ".ct, .t, .spec, .fas, .god, .dryrun, .break, .exitprac (retour au deathmatch)");
+             }
+-            if (readyAvailable)
++            else if (!isMatchSetup)
+             {
+-                player!.PrintToChat($" {ChatColors.Green}Ready/Unready: {ChatColors.Default}.ready, .unready");
+-                return;
++                Line("Aucun match chargé", "deathmatch. Les matchs se lancent depuis Discord et démarrent tout seuls quand les joueurs sont connectés.");
+             }
+-            if (isSideSelectionPhase)
++            else
+             {
+-                player!.PrintToChat($" {ChatColors.Green}Side Selection: {ChatColors.Default}.stay, .switch, .ct, .t");
+-                return;
++                if (isVeto || isPreVeto) Line("Veto", "menu à l'écran : W / S pour choisir, E pour valider (secours : .ban <map>, .pick <map>, .ct, .t)");
++                if (isSideSelectionPhase) Line("Choix du côté", ".stay, .switch, .ct, .t");
++                string stop = isStopCommandAvailable ? ", .stop (revenir au début du round)" : "";
++                Line("Pauses", ".pause, .unpause (les 2 équipes), .tac (timeout tactique), .tec (pause technique)" + stop);
++                Line("Forfait", ".ff (toute l'équipe présente doit le taper)");
+             }
+-            if (matchStarted)
++            if (IsPlayerAdmin(p, "", "@css/config"))
+             {
+-                string stopCommandMessage = isStopCommandAvailable ? ", .stop" : "";
+-                player!.PrintToChat($" {ChatColors.Green}Pause/Restore: {ChatColors.Default}.pause, .unpause, .tac, .tech{stopCommandMessage}");
+-                return;
++                Line("Admin", ".forcestart, .cancel, .restart, .endmatch team1|team2, .skipveto, .fp, .fup, .restore <round>");
++                Line("Admin", ".addreadytime <s>, .playout, .roundknife, .whitelist, .map <map>, .reloadmap, .settings, .asay, .rcon, .prac, .sleep");
+             }
+         }
+ 
+@@ -1942,6 +1957,10 @@ namespace MatchZy
              {
                  StartPracticeMode();
              }
@@ -812,6 +1414,15 @@ index f2f1297..1740dc9 100644
          }
  
          public int GetGameMode()
+@@ -2110,7 +2129,7 @@ namespace MatchZy
+                 if (!whiteList.Contains(steamId.ToString()))
+                 {
+                     Log($"[EventPlayerConnectFull] KICKING PLAYER STEAMID: {steamId}, Name: {player.PlayerName} (Not whitelisted!)");
+-                    PrintToAllChat($"Kicking player {player.PlayerName} - Not whitelisted.");
++                    PrintToAllChat($"{player.PlayerName} expulsé : pas dans la liste blanche.");
+                     KickPlayer(player);
+                     return true;
+                 }
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
 index 0000000..75f16a4

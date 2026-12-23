@@ -7,6 +7,7 @@ il fait tourner les matchs envoyés par le bot (veto, warmup, maps, résultat) e
 
 | | Changement |
 |---|---|
+| Français | Tous les messages du plugin sont en français, quelle que soit la langue du serveur ou du jeu du joueur (`lang/fr.json` forcé, textes écrits en dur traduits). Les textes de CS2 lui-même (HUD, « Warmup », kill feed…) restent dans la langue du jeu de chacun. |
 | Veto | **Menu à l'écran** pour le capitaine dont c'est le tour (W / S pour choisir, E pour valider), **30 s par étape** sinon choix au hasard. Les autres joueurs et les casteurs voient qui joue, les maps choisies et celles qui restent. Le veto se fait pendant le warmup (chrono arrêté), sans pause : les joueurs sont remis sur leurs spawns et ne peuvent pas bouger jusqu'à la fin du veto, ni acheter (l'achat revient à la fin du veto). Pas de tir allié pendant l'échauffement d'un match (`warmup_override.cfg`). |
 | Sides | Pas de knife round : sur une map pickée, l'autre équipe choisit son side ; sur le decider (ou la map d'un BO1), c'est l'équipe qui n'a pas fait le dernier ban. Il faut `"side_type": "standard"` dans le match (le bot le met). |
 | Départ | Avec `matchzy_ready_mode 1`, pas de `.ready` : le match part quand tout le monde est là, 5 s avant le veto, `matchzy_join_start_delay` de warmup avant chaque map (le bot met 1 min entre les maps d'un BO3). Plus aucun message « Unready players… » : sans match chargé (deathmatch), `.ready` ne sert à rien et ne lance rien. |
@@ -32,7 +33,7 @@ Les commandes s'écrivent avec un point (`.pause`) ; la plupart marchent aussi a
 | `.ff` | voter le forfait de son équipe (toute l'équipe présente, dans les 60 s). Pas de `.gg` : les joueurs écrivent « gg » par politesse |
 | `.stop` | revenir au début du round en cours (les deux équipes doivent le taper, si les backups sont activés) |
 | `.coach t` / `.coach ct` / `.uncoach` | devenir coach d'une équipe / arrêter |
-| `.help` | liste des commandes de MatchZy |
+| `.help` | liste des commandes en français, selon le moment (entraînement, deathmatch, match) ; les commandes admin seulement pour les admins |
 
 Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier prend la main.
 
