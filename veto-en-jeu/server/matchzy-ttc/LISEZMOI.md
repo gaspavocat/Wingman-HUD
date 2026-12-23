@@ -7,12 +7,12 @@ il fait tourner les matchs envoyés par le bot (veto, warmup, maps, résultat) e
 
 | | Changement |
 |---|---|
-| Veto | **Menu à l'écran** pour le capitaine dont c'est le tour (W / S pour choisir, E pour valider), **30 s par étape** sinon choix au hasard. Les autres joueurs et les casteurs voient qui joue, les maps choisies et celles qui restent. Le veto se fait pendant le warmup (chrono arrêté), sans pause. |
+| Veto | **Menu à l'écran** pour le capitaine dont c'est le tour (W / S pour choisir, E pour valider), **30 s par étape** sinon choix au hasard. Les autres joueurs et les casteurs voient qui joue, les maps choisies et celles qui restent. Le veto se fait pendant le warmup (chrono arrêté), sans pause : les joueurs sont remis sur leurs spawns et ne peuvent pas bouger jusqu'à la fin du veto. Pas de tir allié pendant l'échauffement d'un match (`warmup_override.cfg`). |
 | Sides | Pas de knife round : sur une map pickée, l'autre équipe choisit son side ; sur le decider (ou la map d'un BO1), c'est l'équipe qui n'a pas fait le dernier ban. Il faut `"side_type": "standard"` dans le match (le bot le met). |
 | Départ | Avec `matchzy_ready_mode 1`, pas de `.ready` : le match part quand tout le monde est là, 5 s avant le veto, `matchzy_join_start_delay` de warmup avant chaque map (le bot met 1 min entre les maps d'un BO3). Plus aucun message « Unready players… » : sans match chargé (deathmatch), `.ready` ne sert à rien et ne lance rien. |
 | Forfait | `.ff` (ou `!ff`) : toute l'équipe présente vote dans les 60 s (un seul joueur s'il est seul). L'autre équipe gagne la série ; le bot l'enregistre comme forfait. |
 | Aide | Message dans le chat au début du veto et de chaque map avec les commandes des joueurs. |
-| Admin | `.cancel` (annule, le bot le marque annulé) et `.restart` (le bot recharge le match depuis le début). `.forcestart` démarre le match chargé même si une équipe est incomplète, veto compris : les choix d'une équipe sans joueur sont faits au hasard après 3 s. Refusé sans match chargé (MatchZy lançait sinon un match improvisé sur la map actuelle, sans veto). Doublons retirés (`.annuler`, `.relancer`, `.restartmatch`, `.rr`, `.start`, `.force`) ; `.team1` / `.team2` désactivés (les noms viennent du bot). |
+| Admin | `.cancel` (annule, le bot le marque annulé) et `.restart` (le bot recharge le match depuis le début ; s'il ne l'a pas fait au bout de 15 s, le serveur recharge lui-même le même match, veto compris). `.forcestart` démarre le match chargé même si une équipe est incomplète, veto compris : les choix d'une équipe sans joueur sont faits au hasard après 3 s. Refusé sans match chargé (MatchZy lançait sinon un match improvisé sur la map actuelle, sans veto). Doublons retirés (`.annuler`, `.relancer`, `.restartmatch`, `.rr`, `.start`, `.force`) ; `.team1` / `.team2` désactivés (les noms viennent du bot). |
 | Entre les matchs | `matchzy_autostart_mode 3` : deathmatch en zone Wingman (AK-47 + Deagle + kevlar, `cfg/MatchZy/deathmatch.cfg`) au démarrage et après chaque match. |
 | Test | `matchzy_veto_solo 1` : tester le veto tout seul (voir plus bas). |
 
@@ -41,7 +41,7 @@ Le capitaine est le premier joueur de l'équipe ; s'il part, son coéquipier pre
 | Commande | Effet |
 |---|---|
 | `.cancel` | **annule le match** sans vainqueur ; le bot le marque annulé sur Discord (comme `/server cancel`) |
-| `.restart` | **relance le match depuis le début**, veto compris : le bot le recharge tout seul |
+| `.restart` | **relance le match depuis le début**, veto compris : le bot le recharge (sinon le serveur le recharge lui-même au bout de 15 s) |
 | `.endmatch team1` / `.endmatch team2` | termine le match en donnant la victoire à une équipe (pour annuler : `.cancel`) |
 | `.forcestart` | démarre le match chargé par le bot sans attendre tous les joueurs, veto compris (une équipe vide a ses choix faits au hasard). Sans match chargé, refusé : on lance depuis Discord |
 | `.forceready` | déclare son équipe prête |

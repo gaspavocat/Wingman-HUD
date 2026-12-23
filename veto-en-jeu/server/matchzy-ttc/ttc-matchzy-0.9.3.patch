@@ -26,7 +26,7 @@ index a1272b3..47172bd 100644
          {
              if (player != null) return;
 diff --git a/ConsoleCommands.cs b/ConsoleCommands.cs
-index 0ae332a..ce0ce42 100644
+index 0ae332a..066060b 100644
 --- a/ConsoleCommands.cs
 +++ b/ConsoleCommands.cs
 @@ -66,6 +66,11 @@ namespace MatchZy
@@ -61,7 +61,7 @@ index 0ae332a..ce0ce42 100644
          public void OnTechCommand(CCSPlayerController? player, CommandInfo? command)
          {
              PauseMatch(player, command);
-@@ -527,10 +538,43 @@ namespace MatchZy
+@@ -527,10 +538,61 @@ namespace MatchZy
              }
          }
  
@@ -91,7 +91,25 @@ index 0ae332a..ce0ce42 100644
 +            Server.PrintToChatAll($"{chatPrefix} Un admin relance le match depuis le début");
 +            Log("[OnRestartFromBotCommand] Match cancelled for a restart: the bot loads it again.");
 +            restartRequested = true;
++            string matchJson = lastLoadedMatchJson;
 +            ForceEndSeries(null);
++            // The bot loads the match again a few seconds later. If it has not after 15 s (bot down or too old),
++            // the server loads the same match itself, so that it does not stay in deathmatch (endless warmup).
++            if (matchJson == "") return;
++            AddTimer(15f, () =>
++            {
++                if (isMatchSetup || matchStarted) return;
++                Log("[OnRestartFromBotCommand] The bot did not load the match again: loading it from the server.");
++                try
++                {
++                    if (!LoadMatchFromJSON(matchJson)) { ResetMatch(); return; }
++                    Server.PrintToChatAll($"{chatPrefix} Match rechargé : le veto recommence.");
++                }
++                catch (Exception ex)
++                {
++                    Log($"[OnRestartFromBotCommand] Reload failed: {ex.Message}");
++                }
++            });
 +        }
 +
 +        [ConsoleCommand("css_restart", "Restarts the match (a match loaded by the bot is loaded again by the bot)")]
@@ -107,7 +125,7 @@ index 0ae332a..ce0ce42 100644
              if (IsPlayerAdmin(player, "css_restart", "@css/config"))
              {
                  if (!isPractice)
-@@ -590,8 +634,6 @@ namespace MatchZy
+@@ -590,8 +652,6 @@ namespace MatchZy
              }
          }
  
@@ -116,7 +134,7 @@ index 0ae332a..ce0ce42 100644
          [ConsoleCommand("css_forcestart", "Force starts the match")]
          public void OnStartCommand(CCSPlayerController? player, CommandInfo? command)
          {
-@@ -610,6 +652,13 @@ namespace MatchZy
+@@ -610,6 +670,13 @@ namespace MatchZy
                  }
                  else
                  {
@@ -348,10 +366,10 @@ index 0000000..8bf1839
 +    }
 +}
 diff --git a/MapVeto.cs b/MapVeto.cs
-index f133c13..1842088 100644
+index f133c13..13d7bd8 100644
 --- a/MapVeto.cs
 +++ b/MapVeto.cs
-@@ -35,10 +35,10 @@ namespace MatchZy
+@@ -35,12 +35,13 @@ namespace MatchZy
              //     isPaused = true;
              //     unpauseData["pauseTeam"] = "Admin";
              // }
@@ -365,8 +383,11 @@ index f133c13..1842088 100644
 +            try { if (!GetGameRules().WarmupPeriod) Server.ExecuteCommand("mp_warmup_start"); } catch { }
              vetoStateTimer = AddTimer(1, VetoCountdown, TimerFlags.REPEAT);
              isVeto = true;
++            StartVetoFreeze(); // TTC: players on their spawns, frozen until the end of the veto
              readyAvailable = false;
-@@ -60,19 +60,25 @@ namespace MatchZy
+             isWarmup = false;
+             KillPhaseTimers();
+@@ -60,19 +61,25 @@ namespace MatchZy
                  warningsPrinted = 0;
                  int team1Captain = EnsureVetoCaptain("team1");
                  int team2Captain = EnsureVetoCaptain("team2");
@@ -395,7 +416,7 @@ index f133c13..1842088 100644
                  return;
              }
              warningsPrinted++;
-@@ -104,9 +110,20 @@ namespace MatchZy
+@@ -104,9 +111,20 @@ namespace MatchZy
                  {
                      // Only 1 map left in the pool, add it by deduction and determine knife logic.
                      string mapName = matchConfig.MapsLeftInVetoPool[0];
@@ -418,7 +439,7 @@ index f133c13..1842088 100644
                  }
                  else
                  {
-@@ -129,22 +146,22 @@ namespace MatchZy
+@@ -129,22 +147,22 @@ namespace MatchZy
                  case "team1_ban":
                      action = $"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} must now {ChatColors.Red}BAN{ChatColors.Default} a map.";
                      client = vetoCaptains["team1"];
@@ -445,7 +466,7 @@ index f133c13..1842088 100644
                      break;
              }
              if (option == "invalid")
-@@ -156,16 +173,12 @@ namespace MatchZy
+@@ -156,16 +174,12 @@ namespace MatchZy
              client = EnsureVetoCaptain(captainTeam);
              if (client == -1)
              {
@@ -466,7 +487,7 @@ index f133c13..1842088 100644
          }
  
          [ConsoleCommand("css_pick", "Picks map")]
-@@ -305,8 +318,7 @@ namespace MatchZy
+@@ -305,10 +319,10 @@ namespace MatchZy
          public void AbortVeto()
          {
              // Todo: Add AbortVeto() when captain is disconnecting in-between veto
@@ -475,8 +496,19 @@ index f133c13..1842088 100644
 +            Server.PrintToChatAll($"{chatPrefix} Plus aucun joueur dans les équipes : le veto est suspendu. Il reprendra quand les joueurs seront de retour.");
              isPreVeto = true;
              isVeto = false;
++            StopVetoFreeze();
              if (isPaused)
-@@ -383,17 +395,38 @@ namespace MatchZy
+             {
+                 UnpauseMatch();
+@@ -327,6 +341,7 @@ namespace MatchZy
+ 
+         public void FinishVeto() 
+         {
++            StopVetoFreeze();
+             Server.PrintToChatAll($"{chatPrefix} The maps have been decided:");
+             matchConfig.MapsLeftInVetoPool.Clear();
+ 
+@@ -383,17 +398,38 @@ namespace MatchZy
                  if (!playerData[key].IsValid || playerData[key].IsBot) continue;
                  if (playerData[key].TeamNum == teamSide) return key;
              }
@@ -516,7 +548,7 @@ index f133c13..1842088 100644
  
              int newCaptain = GetTeamCaptain(team);
              vetoCaptains[team] = newCaptain;
-@@ -519,17 +552,15 @@ namespace MatchZy
+@@ -519,17 +555,15 @@ namespace MatchZy
              Team matchzyTeam = (team == CsTeam.CounterTerrorist) ? reverseTeamSides["CT"] : reverseTeamSides["TERRORIST"];
              string teamString = (matchzyTeam == matchzyTeam1) ? "team1" : "team2";
              
@@ -537,7 +569,7 @@ index f133c13..1842088 100644
  
          public bool ValidateMapBanLogic() 
 diff --git a/MatchManagement.cs b/MatchManagement.cs
-index 6cdf6f7..f762551 100644
+index 6cdf6f7..49ef695 100644
 --- a/MatchManagement.cs
 +++ b/MatchManagement.cs
 @@ -35,12 +35,13 @@ namespace MatchZy
@@ -556,7 +588,25 @@ index 6cdf6f7..f762551 100644
          }
  
          [ConsoleCommand("matchzy_loadmatch", "Loads a match from the given JSON file path (relative to the csgo/ directory)")]
-@@ -728,7 +729,11 @@ namespace MatchZy
+@@ -284,6 +285,9 @@ namespace MatchZy
+             return "";
+         }
+ 
++        // TTC: the last match config loaded, so that .restart can load it again if the bot does not.
++        public string lastLoadedMatchJson = "";
++
+         public bool LoadMatchFromJSON(string jsonData)
+         {
+             
+@@ -446,6 +450,7 @@ namespace MatchZy
+             });
+ 
+             Log($"[LoadMatchFromJSON] Success with matchid: {liveMatchId}!");
++            lastLoadedMatchJson = jsonData;
+             return true;
+         }
+ 
+@@ -728,7 +733,11 @@ namespace MatchZy
                  Team1SeriesScore = team1Score,
                  Team2SeriesScore = team2Score,
                  TimeUntilRestore = 10,
@@ -568,7 +618,7 @@ index 6cdf6f7..f762551 100644
              // Captured now: the match (and its remote log settings) may be reset before the event is sent.
              RemoteLogTarget target = CurrentRemoteLogTarget();
  
-@@ -744,10 +749,13 @@ namespace MatchZy
+@@ -744,10 +753,13 @@ namespace MatchZy
              if (restartDelay <= 0)
              {
                  ResetMatch(warmupCfgRequired);
@@ -750,10 +800,10 @@ index f2f1297..187a8f4 100644
          public int GetGameMode()
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..64f444e
+index 0000000..9cd37c8
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,280 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Timers;
@@ -790,6 +840,73 @@ index 0000000..64f444e
 +            // Works out what everybody sees twice a second (and on each key press); DrawVetoMenu shows it every tick.
 +            vetoMenuTimer = AddTimer(0.5f, RefreshVetoMenu, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
 +            RefreshVetoMenu();
++        }
++
++        // TTC: during the veto (warmup, no match pause so that "MATCH PAUSED" does not hide the menu) the players are put
++        // on their team's spawns and cannot move. Checked twice a second: a player who joins or respawns is frozen too.
++        private CounterStrikeSharp.API.Modules.Timers.Timer? vetoFreezeTimer = null;
++        private readonly HashSet<int> vetoFrozen = new();
++
++        public void StartVetoFreeze()
++        {
++            vetoFreezeTimer?.Kill();
++            vetoFrozen.Clear();
++            vetoFreezeTimer = AddTimer(0.5f, UpdateVetoFreeze, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
++            UpdateVetoFreeze();
++        }
++
++        private void UpdateVetoFreeze()
++        {
++            if (!isVeto)
++            {
++                StopVetoFreeze();
++                return;
++            }
++            var spawnIndex = new Dictionary<byte, int> { { 2, 0 }, { 3, 0 } };
++            foreach (var (userId, player) in playerData)
++            {
++                if (!IsPlayerValid(player) || player.IsHLTV) continue;
++                byte team = (byte)player.TeamNum;
++                if (team != 2 && team != 3) continue;
++                var pawn = player.PlayerPawn.Value;
++                if (pawn == null || !pawn.IsValid || !player.PawnIsAlive)
++                {
++                    vetoFrozen.Remove(userId); // put back on a spawn once respawned
++                    continue;
++                }
++                if (!vetoFrozen.Contains(userId))
++                {
++                    if (spawnsData.TryGetValue(team, out var spawns) && spawns.Count > 0)
++                    {
++                        var spawn = spawns[spawnIndex[team] % spawns.Count];
++                        spawnIndex[team]++;
++                        pawn.Teleport(spawn.PlayerPosition, spawn.PlayerAngle, new Vector(0, 0, 0));
++                    }
++                    vetoFrozen.Add(userId);
++                }
++                else if (spawnsData.TryGetValue(team, out var used)) spawnIndex[team]++;
++                if (pawn.MoveType != MoveType_t.MOVETYPE_OBSOLETE) SetMoveType(pawn, MoveType_t.MOVETYPE_OBSOLETE);
++            }
++        }
++
++        public void StopVetoFreeze()
++        {
++            vetoFreezeTimer?.Kill();
++            vetoFreezeTimer = null;
++            foreach (var (userId, player) in playerData)
++            {
++                if (!IsPlayerValid(player)) continue;
++                var pawn = player.PlayerPawn.Value;
++                if (pawn != null && pawn.IsValid && pawn.MoveType == MoveType_t.MOVETYPE_OBSOLETE) SetMoveType(pawn, MoveType_t.MOVETYPE_WALK);
++            }
++            vetoFrozen.Clear();
++        }
++
++        private static void SetMoveType(CCSPlayerPawn pawn, MoveType_t moveType)
++        {
++            pawn.MoveType = moveType;
++            pawn.ActualMoveType = moveType;
++            Utilities.SetStateChanged(pawn, "CBaseEntity", "m_MoveType");
 +        }
 +
 +        private void StopVetoMenu()
