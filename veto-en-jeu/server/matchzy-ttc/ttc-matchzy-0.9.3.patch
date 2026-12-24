@@ -548,10 +548,10 @@ index 0000000..91ecf1c
 +    }
 +}
 diff --git a/MapVeto.cs b/MapVeto.cs
-index f133c13..18e1e16 100644
+index f133c13..27fe693 100644
 --- a/MapVeto.cs
 +++ b/MapVeto.cs
-@@ -35,12 +35,13 @@ namespace MatchZy
+@@ -35,12 +35,15 @@ namespace MatchZy
              //     isPaused = true;
              //     unpauseData["pauseTeam"] = "Admin";
              // }
@@ -559,17 +559,19 @@ index f133c13..18e1e16 100644
 -            Server.ExecuteCommand("mp_pause_match");
 -            isPaused = true;
 -            unpauseData["pauseTeam"] = "Admin";
-+            // TTC: the veto runs in warmup (timer stopped) instead of a match pause: the game's "MATCH PAUSED" message
-+            // shares the on-screen menu's spot and made it blink.
-+            Server.ExecuteCommand("mp_warmup_pausetimer 1");
-+            try { if (!GetGameRules().WarmupPeriod) Server.ExecuteCommand("mp_warmup_start"); } catch { }
++            // TTC: the veto runs in a plain round that cannot end (no warmup, no match pause): the game's own "MATCH PAUSED"
++            // and "Warmup" messages (once a second) share the on-screen menu's spot and made it blink. The players are frozen
++            // and cannot shoot or buy (VetoMenu.cs). warmup.cfg (StartWarmup at the end of the veto) and the live cfg put the
++            // round settings back.
++            Server.ExecuteCommand("mp_ignore_round_win_conditions 1; mp_freezetime 0; mp_roundtime 60; mp_roundtime_defuse 60; mp_roundtime_hostage 60; mp_give_player_c4 0");
++            try { if (GetGameRules().WarmupPeriod) Server.ExecuteCommand("mp_warmup_end"); } catch { }
              vetoStateTimer = AddTimer(1, VetoCountdown, TimerFlags.REPEAT);
              isVeto = true;
 +            StartVetoFreeze(); // TTC: players on their spawns, frozen until the end of the veto
              readyAvailable = false;
              isWarmup = false;
              KillPhaseTimers();
-@@ -60,24 +61,30 @@ namespace MatchZy
+@@ -60,24 +63,30 @@ namespace MatchZy
                  warningsPrinted = 0;
                  int team1Captain = EnsureVetoCaptain("team1");
                  int team2Captain = EnsureVetoCaptain("team2");
@@ -604,7 +606,7 @@ index f133c13..18e1e16 100644
          }
  
          public void HandleVetoStep()
-@@ -104,9 +111,20 @@ namespace MatchZy
+@@ -104,9 +113,20 @@ namespace MatchZy
                  {
                      // Only 1 map left in the pool, add it by deduction and determine knife logic.
                      string mapName = matchConfig.MapsLeftInVetoPool[0];
@@ -627,7 +629,7 @@ index f133c13..18e1e16 100644
                  }
                  else
                  {
-@@ -129,22 +147,22 @@ namespace MatchZy
+@@ -129,22 +149,22 @@ namespace MatchZy
                  case "team1_ban":
                      action = $"{ChatColors.Green}{matchzyTeam1.teamName}{ChatColors.Default} must now {ChatColors.Red}BAN{ChatColors.Default} a map.";
                      client = vetoCaptains["team1"];
@@ -654,7 +656,7 @@ index f133c13..18e1e16 100644
                      break;
              }
              if (option == "invalid")
-@@ -156,16 +174,12 @@ namespace MatchZy
+@@ -156,16 +176,12 @@ namespace MatchZy
              client = EnsureVetoCaptain(captainTeam);
              if (client == -1)
              {
@@ -675,7 +677,7 @@ index f133c13..18e1e16 100644
          }
  
          [ConsoleCommand("css_pick", "Picks map")]
-@@ -206,7 +220,7 @@ namespace MatchZy
+@@ -206,7 +222,7 @@ namespace MatchZy
              if (player.UserId != EnsureVetoCaptain(currentTeamToBan)) return;
  
              if (!BanMap(map, GetTeamSideNumber(currentTeamToBan))) {
@@ -684,7 +686,7 @@ index f133c13..18e1e16 100644
              } else {
                  HandleVetoStep();
              }
-@@ -235,7 +249,7 @@ namespace MatchZy
+@@ -235,7 +251,7 @@ namespace MatchZy
              if (player.UserId != EnsureVetoCaptain(currentTeamToPick)) return;
  
              if (!PickMap(map, GetTeamSideNumber(currentTeamToPick))) {
@@ -693,7 +695,7 @@ index f133c13..18e1e16 100644
              } else {
                  HandleVetoStep();
              }
-@@ -251,7 +265,7 @@ namespace MatchZy
+@@ -251,7 +267,7 @@ namespace MatchZy
  
              if (team != 0) {
                  matchzyTeam = (team == 2) ? reverseTeamSides["TERRORIST"] : reverseTeamSides["CT"];
@@ -702,7 +704,7 @@ index f133c13..18e1e16 100644
              }
  
              matchConfig.Maplist.Add(mapRemovedName);
-@@ -283,7 +297,7 @@ namespace MatchZy
+@@ -283,7 +299,7 @@ namespace MatchZy
  
              if (team != 0) {
                  matchzyTeam = (team == 2) ? reverseTeamSides["TERRORIST"] : reverseTeamSides["CT"];
@@ -711,7 +713,7 @@ index f133c13..18e1e16 100644
              }
  
              var mapMapVetoedEvent = new MatchZyMapVetoedEvent
-@@ -305,10 +319,10 @@ namespace MatchZy
+@@ -305,10 +321,10 @@ namespace MatchZy
          public void AbortVeto()
          {
              // Todo: Add AbortVeto() when captain is disconnecting in-between veto
@@ -724,7 +726,7 @@ index f133c13..18e1e16 100644
              if (isPaused)
              {
                  UnpauseMatch();
-@@ -327,7 +341,8 @@ namespace MatchZy
+@@ -327,7 +343,8 @@ namespace MatchZy
  
          public void FinishVeto() 
          {
@@ -734,7 +736,7 @@ index f133c13..18e1e16 100644
              matchConfig.MapsLeftInVetoPool.Clear();
  
              if (isPaused) {
-@@ -338,7 +353,7 @@ namespace MatchZy
+@@ -338,7 +355,7 @@ namespace MatchZy
              int mapNumber = matchConfig.CurrentMapNumber;
  
              for (int i = mapNumber; i < matchConfig.Maplist.Count; i++) {
@@ -743,7 +745,7 @@ index f133c13..18e1e16 100644
              }
  
              string currentMapName = Server.MapName;
-@@ -383,23 +398,44 @@ namespace MatchZy
+@@ -383,23 +400,44 @@ namespace MatchZy
                  if (!playerData[key].IsValid || playerData[key].IsBot) continue;
                  if (playerData[key].TeamNum == teamSide) return key;
              }
@@ -790,7 +792,7 @@ index f133c13..18e1e16 100644
              }
              return newCaptain;
          }
-@@ -519,17 +555,15 @@ namespace MatchZy
+@@ -519,17 +557,15 @@ namespace MatchZy
              Team matchzyTeam = (team == CsTeam.CounterTerrorist) ? reverseTeamSides["CT"] : reverseTeamSides["TERRORIST"];
              string teamString = (matchzyTeam == matchzyTeam1) ? "team1" : "team2";
              
@@ -810,7 +812,7 @@ index f133c13..18e1e16 100644
          }
  
          public bool ValidateMapBanLogic() 
-@@ -596,7 +630,7 @@ namespace MatchZy
+@@ -596,7 +632,7 @@ namespace MatchZy
  
              Team matchzyTeam = (team == "team1") ? matchzyTeam1 : matchzyTeam2;
  
