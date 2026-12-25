@@ -1304,7 +1304,7 @@ index 3aace62..685e404 100644
          }
  
 diff --git a/Utility.cs b/Utility.cs
-index f2f1297..48d1a42 100644
+index f2f1297..e8c70d7 100644
 --- a/Utility.cs
 +++ b/Utility.cs
 @@ -154,6 +154,9 @@ namespace MatchZy
@@ -1346,9 +1346,9 @@ index f2f1297..48d1a42 100644
 -            PrintToAllChat($"{ChatColors.Olive}LIVE!");
 -            PrintToAllChat($"{ChatColors.Lime}LIVE!");
 -            PrintToAllChat($"{ChatColors.Green}LIVE!");
-+            PrintToAllChat($"{ChatColors.Olive}C'EST PARTI !");
-+            PrintToAllChat($"{ChatColors.Lime}C'EST PARTI !");
-+            PrintToAllChat($"{ChatColors.Green}C'EST PARTI !");
++            PrintToAllChat($"{ChatColors.Olive}FIGHT !");
++            PrintToAllChat($"{ChatColors.Lime}FIGHT !");
++            PrintToAllChat($"{ChatColors.Green}FIGHT !");
  
              var goingLiveEvent = new GoingLiveEvent
              {
