@@ -1518,10 +1518,10 @@ index f2f1297..e8c70d7 100644
              });
 diff --git a/VetoMenu.cs b/VetoMenu.cs
 new file mode 100644
-index 0000000..6b286bb
+index 0000000..9d459f7
 --- /dev/null
 +++ b/VetoMenu.cs
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,353 @@
 +using CounterStrikeSharp.API;
 +using CounterStrikeSharp.API.Core;
 +using CounterStrikeSharp.API.Modules.Cvars;
@@ -1538,6 +1538,7 @@ index 0000000..6b286bb
 +        private string vetoMenuStep = "";
 +        // When the current step started: after VetoMenuLogic.StepSeconds the server chooses at random.
 +        private DateTime vetoMenuStepStart = DateTime.UtcNow;
++        private string vetoMenuWarnedStep = "";
 +        private readonly Random vetoMenuRandom = new();
 +        // What each player sees (by UserId), drawn again on every tick: the center text then stays on screen
 +        // instead of blinking with the game's own messages (as CounterStrikeSharp's CenterHtmlMenu does).
@@ -1773,7 +1774,14 @@ index 0000000..6b286bb
 +            List<string> options = VetoMenuOptions(action);
 +            int captain = vetoCaptains[team];
 +
-+            string waiting = VetoMenuLogic.RenderWaiting(action, teamName, mapNumber, matchConfig.MapsLeftInVetoPool, matchConfig.Maplist, sideMap, secondsLeft);
++            // TTC: no countdown in the menu: every change of its text replays the panel's fade-in (it blinked once a second).
++            // The time left is said once in the chat, 10 s before the random choice.
++            if (secondsLeft <= 10 && vetoMenuWarnedStep != step && !noCaptain)
++            {
++                vetoMenuWarnedStep = step;
++                Server.PrintToChatAll($"{chatPrefix} {ChatColors.Green}{teamName}{ChatColors.Default} : plus que {ChatColors.Red}10 s{ChatColors.Default} pour choisir, sinon choix au hasard.");
++            }
++            string waiting = VetoMenuLogic.RenderWaiting(action, teamName, mapNumber, matchConfig.MapsLeftInVetoPool, matchConfig.Maplist, sideMap);
 +            vetoMenuHtml.Clear();
 +            foreach (var (userId, player) in playerData)
 +            {
@@ -1781,7 +1789,7 @@ index 0000000..6b286bb
 +                if (userId == captain)
 +                {
 +                    int cursor = vetoMenuCursor.TryGetValue(userId, out int c) ? c : 0;
-+                    vetoMenuHtml[userId] = VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap, secondsLeft);
++                    vetoMenuHtml[userId] = VetoMenuLogic.RenderCaptain(action, options, cursor, teamName, mapNumber, sideMap);
 +                }
 +                else
 +                {
@@ -1869,10 +1877,10 @@ index 0000000..6b286bb
 +}
 diff --git a/VetoMenuLogic.cs b/VetoMenuLogic.cs
 new file mode 100644
-index 0000000..146d550
+index 0000000..40aaf40
 --- /dev/null
 +++ b/VetoMenuLogic.cs
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,169 @@
 +using System.Text;
 +
 +namespace MatchZy
@@ -2001,20 +2009,25 @@ index 0000000..146d550
 +                _ => "",
 +            };
 +            sb.Append($"<font class='fontSize-s' color='#9aa3b8'>{E(teamName)} : {ask}</font><br>");
++            // Up to 4 options one per line; more (a big map pool) two per line, so that the whole list fits in the panel.
++            int perLine = options.Count > 4 ? 2 : 1;
 +            for (int i = 0; i < options.Count; i++)
 +            {
 +                string label = action == VetoMenuAction.Side ? options[i] : MapLabel(options[i]);
 +                if (i == cursor)
 +                {
 +                    string color = action == VetoMenuAction.Ban ? "#e5484d" : action == VetoMenuAction.Side ? (options[i] == "CT" ? "#5d8ee0" : "#de9b35") : "#d4f600";
-+                    sb.Append($"<font class='fontSize-m' color='{color}'>▶ {E(label)} ◀</font><br>");
++                    sb.Append($"<font class='fontSize-m' color='{color}'>▶ {E(label)} ◀</font>");
 +                }
 +                else
 +                {
-+                    sb.Append($"<font class='fontSize-m' color='#ffffff'>{E(label)}</font><br>");
++                    sb.Append($"<font class='fontSize-m' color='#ffffff'>{E(label)}</font>");
 +                }
++                bool lineEnd = (i + 1) % perLine == 0 || i == options.Count - 1;
++                sb.Append(lineEnd ? "<br>" : "<font class='fontSize-m'>&nbsp;&nbsp;&nbsp;&nbsp;</font>");
 +            }
-+            sb.Append("<font class='fontSize-s' color='#d4f600'>W / S : choisir · E : valider</font>");
++            string keys = perLine == 2 ? "W / S : map suivante / précédente · E : valider" : "W / S : choisir · E : valider";
++            sb.Append($"<font class='fontSize-s' color='#d4f600'>{keys} · {StepSeconds} s</font>");
 +            return sb.ToString();
 +        }
 +
@@ -2086,10 +2099,10 @@ index 3ea2645..1f437af 100644
 \ No newline at end of file
 diff --git a/tests/MatchZy.Tests/VetoMenuLogicTests.cs b/tests/MatchZy.Tests/VetoMenuLogicTests.cs
 new file mode 100644
-index 0000000..fa687de
+index 0000000..d379ef9
 --- /dev/null
 +++ b/tests/MatchZy.Tests/VetoMenuLogicTests.cs
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,140 @@
 +using MatchZy;
 +
 +namespace MatchZy.Tests;
@@ -2214,6 +2227,19 @@ index 0000000..fa687de
 +        string late = VetoMenuLogic.RenderWaiting(VetoMenuAction.Side, "Team Rocket", 2, new[] { "de_inferno" }, new[] { "de_nuke" }, "de_nuke", 8);
 +        Assert.Contains("<font color='#e5484d'>· 8 s</font>", late);
 +        string none = VetoMenuLogic.RenderCaptain(VetoMenuAction.Pick, new[] { "de_nuke" }, 0, "Team Rocket", 1);
-+        Assert.DoesNotContain(" s</font>", none);
++        Assert.DoesNotContain(" s</font>", none.Split("<br>")[0]); // no clock in the title
++        Assert.Contains("· 30 s</font>", none); // fixed time in the footer, never changing
++    }
++
++    [Fact]
++    public void BigPoolsGoTwoMapsPerLine()
++    {
++        var pool = new[] { "de_overpass", "de_vertigo", "de_nuke", "de_inferno", "de_poseidon", "de_cbble", "de_debris" };
++        string html = VetoMenuLogic.RenderCaptain(VetoMenuAction.Ban, pool, 2, "Team Rocket", 1);
++        int lines = html.Split("<br>").Length;
++        Assert.Equal(2 + 4 + 1, lines); // title, ask, 4 lines of maps, keys
++        Assert.Contains("▶ Nuke ◀", html);
++        string small = VetoMenuLogic.RenderCaptain(VetoMenuAction.Ban, pool.Take(3).ToList(), 0, "Team Rocket", 1);
++        Assert.Equal(2 + 3 + 1, small.Split("<br>").Length);
 +    }
 +}
